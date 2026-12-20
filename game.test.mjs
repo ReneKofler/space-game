@@ -12,6 +12,8 @@ for (let n = 2; n <= 6; n++) {
     for (const p of game.players) {
       assert.equal(p.energy, 2);
       assert.equal(p.culture, 1);
+      assert.equal(p.metal, 0);
+      assert.equal(p.money, 0);
     }
     for (let r = 0; r < rounds; r++) {
       assert.equal(game.round, r+1);
@@ -34,12 +36,14 @@ test('Belegte Landefläche erlaubt weiterhin einen Orbit', () => {
   const game = start(['A','B']);
   const landing = {type:'land',target:2};
   play(game,landing);
-  assert.deepEqual(game.players[0],{name:'A',energy:0,culture:6,missions:[landing]});
+  assert.deepEqual(game.players[0],{name:'A',energy:0,culture:6,metal:1,money:0,missions:[landing]});
   assert.throws(() => play(game,landing), /belegt/);
   assert.equal(game.current,1);
   play(game,{type:'orbit',target:2});
   assert.equal(game.players[1].energy,5);
   assert.equal(game.players[1].culture,0);
+  assert.equal(game.players[1].money,3);
+  assert.equal(game.players[1].metal,0);
   assert.match(blocked(game,{type:'orbit',target:0}), /Energie/);
   play(game,{type:'fuel'});
   assert.equal(game.players[0].energy,2);
@@ -47,6 +51,8 @@ test('Belegte Landefläche erlaubt weiterhin einen Orbit', () => {
   play(game,{type:'fuel'});
   assert.equal(game.players[0].energy,3);
   assert.equal(game.players[1].energy,8);
+  assert.equal(game.players[0].metal,1);
+  assert.equal(game.players[1].money,3);
   assert.equal(blocked(game,landing),'Zu wenig Kultur');
 });
 

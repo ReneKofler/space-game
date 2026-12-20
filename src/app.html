@@ -2,6 +2,9 @@
   <div class="brand"><img src="assets/orbita.svg" alt="">ORBITA</div>
   <div class="round">Runde {{ game().round }} <span>/ {{ rounds }}</span></div>
   <nav aria-label="Spielmenü">
+    <button (click)="openCampaign.emit()" aria-label="Kampagne öffnen" title="Kampagne öffnen">
+      <orbita-icon name="target" /><span>Kampagne</span>
+    </button>
     <button class="icon-button" (click)="toggleSound()"
       [attr.aria-label]="sound() ? 'Ton ausschalten' : 'Ton einschalten'"
       [title]="sound() ? 'Ton ausschalten' : 'Ton einschalten'">
@@ -85,8 +88,9 @@
             @if (!game().finished && i === game().current) { <small>Am Zug</small> }
           </h2>
           <div class="resources">
-            <orbita-amount kind="energy" [value]="player.energy" />
-            <orbita-amount kind="culture" [value]="player.culture" />
+            @for (resource of resources; track resource) {
+              <orbita-amount [kind]="resource" [value]="player[resource]" />
+            }
           </div>
           <div class="fleet">
             @for (slot of slots; track slot) {
@@ -111,18 +115,25 @@
           @if (world().culture) { <orbita-amount kind="culture" [value]="world().culture" /> }
         </div>
       </div>
-      <div class="line">{{ current().name }} <div>
-        <orbita-amount kind="energy" [value]="current().energy" />
-        <orbita-amount kind="culture" [value]="current().culture" />
+      <div class="line">{{ current().name }} <div class="amounts">
+        @for (resource of resources; track resource) {
+          <orbita-amount [kind]="resource" [value]="current()[resource]" />
+        }
       </div></div>
       <p>Die Flugkosten werden vor dem Ertrag abgezogen.</p>
       <button class="choice" [disabled]="!!reason('orbit')" (click)="act('orbit')">
-        <orbita-icon name="orbit" /><span>In den Orbit<small>{{ reason('orbit') || 'Energie sammeln' }}</small></span>
-        <orbita-amount kind="energy" [value]="world().orbit" [bonus]="true" /><orbita-icon name="arrow" />
+        <orbita-icon name="orbit" /><span>In den Orbit<small>{{ reason('orbit') || 'Energie und Geld' }}</small></span>
+        <div class="amounts">
+          <orbita-amount kind="energy" [value]="world().orbit" [bonus]="true" />
+          <orbita-amount kind="money" [value]="world().money" [bonus]="true" />
+        </div><orbita-icon name="arrow" />
       </button>
       <button class="choice" [disabled]="!!reason('land')" (click)="act('land')">
-        <orbita-icon name="flag" /><span>Landen<small>{{ reason('land') || 'Kultur sammeln' }}</small></span>
-        <orbita-amount kind="culture" [value]="world().land" [bonus]="true" /><orbita-icon name="arrow" />
+        <orbita-icon name="flag" /><span>Landen<small>{{ reason('land') || 'Kultur und Metall' }}</small></span>
+        <div class="amounts">
+          <orbita-amount kind="culture" [value]="world().land" [bonus]="true" />
+          <orbita-amount kind="metal" [value]="world().metal" [bonus]="true" />
+        </div><orbita-icon name="arrow" />
       </button>
       <button class="plain" (click)="close()">Zurück zur Karte</button>
     }
@@ -131,11 +142,11 @@
       <h3>Ziel der Expedition</h3>
       <p>Wer nach fünf Runden die meiste Kultur besitzt, gewinnt. Bei Gleichstand teilt ihr euch den Sieg.</p>
       <h3>Deine Heimbasis</h3>
-      <p>Du startest mit zwei Raketen, zwei Energie und einer Kultur. In der Mitte liegt ein Planet mehr aus, als ihr Spieler seid.</p>
+      <p>Du startest mit zwei Raketen, zwei Energie, einer Kultur, null Metall und null Geld. In der Mitte liegt ein Planet mehr aus, als ihr Spieler seid.</p>
       <h3>So läuft ein Zug</h3>
       <p>Wähle einen Planeten und bezahle die angezeigten Ressourcen. Die nächste freie Rakete startet automatisch.</p>
-      <p><b>Orbit</b> bringt Energie. Im Orbit haben beliebig viele Raketen Platz.</p>
-      <p><b>Landen</b> bringt Kultur. Auf jedem Planeten kann pro Runde nur eine Rakete landen. Die Flagge zeigt, wer dort gelandet ist.</p>
+      <p><b>Orbit</b> bringt Energie und Geld. Im Orbit haben beliebig viele Raketen Platz.</p>
+      <p><b>Landen</b> bringt Kultur und Metall. Auf jedem Planeten kann pro Runde nur eine Rakete landen. Die Flagge zeigt, wer dort gelandet ist.</p>
       <p><b>Auftanken</b> bringt zwei Energie. Eine Rakete bleibt für diesen Zug an der Basis.</p>
       <h3>Rundenwechsel</h3>
       <p>Ihr seid reihum zweimal am Zug. Dann kehren die Raketen zurück, jede Basis erhält eine Energie und der nächste Spieler beginnt.</p>

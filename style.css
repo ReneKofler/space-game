@@ -125,7 +125,7 @@ h1 em{color:var(--color);font-style:normal}
 .base h2 span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .flag{color:var(--color)}
 .base small{font-size:10px;padding:4px 9px;letter-spacing:.09em;border-radius:6px;background:var(--color);color:#071124;text-transform:uppercase;white-space:nowrap}
-.resources{font-size:clamp(19px,1.6vw,27px);gap:22px}
+.resources{font-size:clamp(18px,1.6vw,27px);gap:4px clamp(8px,1.25vw,18px);flex-wrap:wrap}
 .fleet{color:var(--color);gap:9px}
 .fleet span{display:grid;place-items:center;border-bottom:2px solid color-mix(in srgb,var(--color) 70%,transparent);width:32px;padding-bottom:3px}
 .fleet .spent{opacity:.23;filter:grayscale(.7)}
@@ -153,6 +153,7 @@ dialog p b{color:#f6f7ff}
 .line>div{gap:12px}
 .choice{background:#17263d;border:1px solid #738cad70;border-radius:14px;padding:14px;width:100%;margin-top:12px;gap:15px;font-weight:700;text-align:left}
 .choice>span:first-of-type{flex:1}
+.amounts{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-shrink:0}
 .choice small{display:block;color:#a8b8d2;font-size:13px;font-weight:500;margin-top:2px}
 .choice:disabled{opacity:.6}
 .choice:disabled small{color:#ffb987}
@@ -219,11 +220,11 @@ dialog p b{color:#f6f7ff}
   .refuel .amount{font-size:13px;padding-left:5px}
   #turn{gap:4px;padding-top:12px}
   #bases,#bases:has(> :nth-child(n)){grid-template-columns:1fr;gap:9px}
-  #bases .base,#bases:has(> :nth-child(n)) .base{min-height:72px;display:grid;grid-template-columns:47% auto;grid-template-rows:auto auto;gap:3px 4px;padding:10px 14px;border-radius:13px}
+  #bases .base,#bases:has(> :nth-child(n)) .base{min-height:72px;display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto auto;gap:3px 12px;padding:10px 14px;border-radius:13px}
   #bases .base:before,#bases:has(> :nth-child(n)) .base:before{background-size:auto 103%}
   .base h2{font-size:17px}
   .base small{padding:3px 6px}
-  .resources{font-size:17px;gap:16px}
+  .resources{font-size:17px;gap:4px 12px}
   .base{justify-content:normal}
   .base:before{mask-image:linear-gradient(to right,transparent 59%,#000 81%)}
   .fleet{grid-area:1/2/3/3;gap:5px;justify-content:start}

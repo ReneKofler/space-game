@@ -1,4 +1,12 @@
 import { Component, input } from '@angular/core';
+import type { Resource } from './game';
+
+const resourceNames: Record<Resource, string> = {
+  energy: 'Energie',
+  culture: 'Kultur',
+  metal: 'Metall',
+  money: 'Geld'
+};
 
 @Component({
   selector: 'orbita-icon',
@@ -20,15 +28,16 @@ export class Rocket {}
   selector: 'orbita-amount',
   imports: [Icon],
   template: `
-    <span class="amount" [title]="kind() === 'energy' ? 'Energie' : 'Kultur'">
+    <span class="amount" [title]="labels[kind()]">
       <orbita-icon [name]="kind()" /><b>{{ bonus() ? '+' : '' }}{{ value() }}</b>
-      <span class="sr">{{ kind() === 'energy' ? ' Energie' : ' Kultur' }}</span>
+      <span class="sr">{{ ' ' + labels[kind()] }}</span>
     </span>
   `,
   styles: ':host { display: contents; }'
 })
 export class Amount {
-  readonly kind = input.required<'energy' | 'culture'>();
+  protected readonly labels = resourceNames;
+  readonly kind = input.required<Resource>();
   readonly value = input.required<number>();
   readonly bonus = input(false);
 }

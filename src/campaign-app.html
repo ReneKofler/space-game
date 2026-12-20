@@ -1,0 +1,335 @@
+<header class="campaign-nav">
+  <div class="brand"><img src="assets/orbita.svg" alt="">ORBITA</div>
+  <div class="edition">Kampagne</div>
+  <nav aria-label="Kampagnenmenü">
+    <button class="nav-control" (click)="open('rules')" aria-label="Kampagnenregeln"><orbita-icon name="book" /><span>Regeln</span></button>
+    <button class="nav-control" (click)="open('simulation')" aria-label="Simulation"><orbita-icon name="target" /><span>Simulation</span></button>
+    <button class="outlined" (click)="openSetup()" aria-label="Neue Kampagne"><orbita-icon name="plus" /><span>Neue Kampagne</span></button>
+  </nav>
+</header>
+
+<main class="campaign">
+  <div class="overview">
+    <div [style.--color]="colors[state().current]">
+      @if (state().winner !== null) {
+        <div class="phase">Kampagne beendet</div>
+        <h1>{{ state().players[state().winner!].name }} gewinnt</h1>
+      } @else {
+        <div class="phase">Runde {{ state().round }} · Zug {{ (state().turn % state().players.length) + 1 }} / {{ state().players.length }} · Durchgang {{ 1 + (state().turn - state().turn % state().players.length) / state().players.length }} / 3</div>
+        <h1><em>{{ current().name }}</em> ist am Zug</h1>
+      }
+    </div>
+    <div class="overview-controls">
+      @if (hasBots()) {
+        <button class="outlined" (click)="togglePause()" [attr.aria-pressed]="paused()">
+          {{ paused() ? 'Bots fortsetzen' : 'Bots pausieren' }}
+        </button>
+      }
+      <button class="quiet" (click)="classic.emit()">Kurzes Spiel</button>
+    </div>
+  </div>
+
+  <section class="empire-status" aria-label="Imperator und Siegbedingung">
+    @if (empire(); as reign) {
+      <div class="empire-name"><span aria-hidden="true">♛</span><strong [style.color]="reign.color">{{ reign.name }}</strong> · Imperator</div>
+      <div class="empire-progress"><span><b>{{ reign.held }} / {{ reign.victory }}</b> Planeten für den Sieg</span>
+        <span><b>{{ reign.rounds }} / {{ reignRounds }}</b> volle Runden im Amt</span></div>
+      <p>Waffenruhe zwischen den übrigen Spielern. Der Imperator erhält +1 Angriffsstärke und +1 Energie je Runde.</p>
+    } @else {
+      <div class="empire-name"><span aria-hidden="true">♛</span><strong>Der Thron ist frei</strong></div>
+      <p>Für den Titel brauchst du deine Heimat und {{ control().election }} von {{ control().total }} Planeten oder eine weitere Heimatwelt.</p>
+    }
+  </section>
+
+  <div class="campaign-layout">
+    <section class="sector-map" aria-label="Erkundungskarte">
+      <div class="map-head">
+        <h2>Sternenkarte</h2>
+        <div class="legend"><span>≋ Gas</span><span>◆ Erz</span><span>✦ Bewohnbar</span><span>⚑ Heimat</span></div>
+      </div>
+      <div class="hex-board" [style.aspect-ratio]="view().aspect" [style.--hex-width.%]="view().hexWidth">
+        @for (field of state().tiles; track field.id) {
+          @let units = fleet()[field.id];
+          @let coords = view().coords[field.id];
+          <button type="button" class="hex" [class.fog]="!field.revealed" [class.home]="field.kind === 'home'"
+            [class.selected]="field.id === selected()" [class.available]="activeHuman() && destinations().has(field.id)"
+            [style.left.%]="coords.x" [style.top.%]="coords.y"
+            [style.--hex-color]="field.owner === null ? '#486487' : colors[field.owner]"
+            [attr.aria-label]="tileName(field) + ' (' + field.q + ', ' + field.r + ')'"
+            [attr.aria-pressed]="field.id === selected()" (click)="selected.set(field.id)">
+            <span class="hex-interior">
+              @if (field.revealed) {
+                @if (field.art >= 0) { <span class="surface" [class]="'art' + field.art"></span> }
+                <span class="world-type">{{ planetKinds[field.kind].symbol }}</span>
+                @if (field.outpost) { <span class="world-structure" title="Außenposten">▰</span> }
+                @if (units.rockets || units.ships || field.troops) {
+                  <span class="map-units">
+                    @for (owner of units.owners; track owner) { <i [style.background]="colors[owner]"></i> }
+                    @if (units.rockets) { <span title="Raketen">{{ units.rockets }}↟</span> }
+                    @if (units.ships) { <span title="Kampfschiffe">{{ units.ships }}⊕</span> }
+                    @if (field.troops) { <span title="Bodeneinheiten">{{ field.troops }}▪</span> }
+                  </span>
+                }
+              } @else { <span class="unknown">?</span> }
+            </span>
+          </button>
+        }
+      </div>
+      <p class="map-caption"><span class="available-dot"></span>Von hier aus verfügbare Aktionen leuchten auf der Karte.</p>
+    </section>
+
+    <aside class="mission-panel" aria-label="Aktionen">
+      @if (state().winner !== null) {
+        <div class="panel-top"><span class="phase">Sieg</span><h2>Imperium gesichert</h2>
+          <p>Der Imperator hat mindestens {{ reignRounds }} volle Runden überstanden und kontrolliert mindestens zwei Drittel der Planeten.</p>
+        </div>
+        <button class="primary" (click)="openSetup()">Neue Kampagne</button>
+      } @else if (!activeHuman()) {
+        <div class="panel-top"><span class="phase">Bot · {{ pilotName(current().pilot) }}</span>
+          <h2>{{ current().name }}</h2><p>{{ paused() ? 'Der Bot wartet.' : 'Der Bot plant seinen Zug.' }}</p>
+        </div>
+      } @else if (state().offer; as offer) {
+        <div class="panel-top"><span class="phase">Erste Ankunft</span><h2>Entdeckungskarte wählen</h2>
+          <p>{{ current().hand.length >= 3 ? 'Deine Hand ist voll.' : 'Wähle eine der gezogenen Karten.' }}</p></div>
+        @for (card of offer.cards; track $index; let i = $index) {
+          <button class="card-action" [disabled]="current().hand.length >= 3" (click)="pickCard(i)">
+            <strong>{{ cards[card].name }}</strong><small>{{ cards[card].text }}</small>
+          </button>
+        }
+        <button class="quiet" (click)="pickCard(null)">Ohne Karte weiter</button>
+      } @else if (pending(); as roll) {
+        <div class="panel-top"><span class="phase">Wurf {{ roll.rolls }} / 3</span>
+          <h2>{{ actionName(roll.action) }}</h2>
+          <p>Markierte Würfel bleiben beim erneuten Wurf liegen. Zum Ausführen kannst du bis zu zwei Symbole markieren.</p>
+        </div>
+        <div class="dice" aria-label="Symbolwürfel">
+          @for (face of roll.dice; track $index; let i = $index) {
+            <button type="button" class="die" [class.held]="selection().includes(i)" [class.useful]="helpful().has(face)"
+              [attr.aria-pressed]="selection().includes(i)" [title]="effectLabel(face)" (click)="toggleDie(i)">
+              <strong>{{ faceInfo[face].symbol }}</strong><small>{{ faceInfo[face].name }}</small>
+            </button>
+          }
+        </div>
+        @if (selection().length) {
+          <p class="dice-help">{{ effectLabel(roll.dice[selection()[0]]) }}</p>
+        }
+        @if (current().hand.includes('reserve') && !roll.orderPlayed) {
+          <button class="mini outlined" [disabled]="!selection().length" (click)="useCard()">Schubreserve für markierten Würfel</button>
+        }
+        @if (roll.action.kind === 'invade' && current().hand.includes('evacuate') && !roll.orderPlayed) {
+          <label class="check"><input type="checkbox" [(ngModel)]="useEvacuation"> Notlandesystem einsetzen</label>
+        }
+        <div class="roll-action">
+          <button class="outlined" [disabled]="roll.rolls >= 3 || selection().length === roll.dice.length" (click)="rollAgain()">Neu würfeln</button>
+          <button class="primary" [disabled]="selection().length > 2" (click)="confirmDice()">Ausführen</button>
+        </div>
+      } @else {
+        <div class="panel-top">
+          <span class="phase">{{ tile().revealed ? planetKinds[tile().kind].name : 'Unerkundet' }}</span>
+          <h2>{{ tileName(tile()) }}</h2>
+          @if (tile().owner !== null) {
+            <p [style.color]="colors[tile().owner!]">Kontrolle · {{ state().players[tile().owner!].name }}</p>
+          }
+          @if (truceOnTile()) { <p>Waffenruhe · Diese Welt kann aktuell nicht angegriffen werden.</p> }
+        </div>
+        <div class="panel-wallet" aria-label="Dein Vorrat">
+          @for (resource of resources; track resource) { <orbita-amount [kind]="resource" [value]="current().balance[resource]" /> }
+        </div>
+        @if (tileMoves().length) {
+          <div class="move-list">
+            @for (action of tileMoves(); track $index) {
+              <div class="move-row">
+                <button class="move-button" (click)="take(action)">
+                  <span>{{ actionName(action) }}</span>
+                  @if (cost(action); as buildCost) {
+                    <span class="move-cost">
+                      @if (buildCost.metal) { <orbita-amount kind="metal" [value]="buildCost.metal" /> }
+                      @if (buildCost.money) { <orbita-amount kind="money" [value]="buildCost.money" /> }
+                    </span>
+                  } @else if (driveCost(action)) {
+                    <span class="move-cost"><orbita-amount kind="energy" [value]="2" /></span>
+                  }
+                </button>
+                @if (copyable(action)) {
+                  <button class="copy" (click)="take(action,true)" title="Bonusaktion für 2 Kultur">Kopieren</button>
+                }
+              </div>
+            }
+          </div>
+        } @else {
+          <p class="muted limit-text">Hier ist gerade keine Aktion möglich. Wähle ein markiertes Hexfeld oder nutze deine Basis.</p>
+        }
+        <div class="base-actions">
+          <h3>Heimbasis &amp; Markt</h3>
+          @if (current().hand.includes('pact')) {
+            <label class="pact-label">Handelsabkommen <select [(ngModel)]="pactPartner">
+              <option [ngValue]="-1">Für den nächsten Handel wählen</option>
+              @for (player of state().players; track $index; let i = $index) {
+                @if (i !== state().current) { <option [ngValue]="i">{{ player.name }}</option> }
+              }
+            </select></label>
+          }
+          <div class="market">
+            @for (action of globalMoves(); track $index) {
+              <div class="move-row">
+                <button class="move-button" (click)="take(action)">
+                  <span>{{ actionName(action) }}</span>
+                  @if (action.kind === 'buy' || action.kind === 'sell') {
+                    <span class="move-cost">
+                      <orbita-amount kind="money" [bonus]="action.kind === 'sell'"
+                        [value]="action.kind === 'sell' ? action.quantity : -action.quantity * 2" />
+                    </span>
+                  }
+                </button>
+                @if (copyable(action)) { <button class="copy" (click)="take(action,true)" title="Bonusaktion für 2 Kultur">Kopieren</button> }
+              </div>
+            }
+          </div>
+        </div>
+      }
+    </aside>
+  </div>
+
+  <div class="campaign-lower">
+    <section class="crews" aria-label="Spieler und Ressourcen">
+      @for (player of state().players; track $index; let i = $index) {
+        <article class="crew" [class.active]="i === state().current" [style.--color]="colors[i]">
+          <h3><span>{{ player.name }}</span>
+            <small>{{ state().imperator?.player === i ? '♛ Imperator' : player.pilot === 'human' ? 'Mensch' : 'Bot' }}</small>
+          </h3>
+          <div class="holdings">
+            @for (resource of resources; track resource) { <orbita-amount [kind]="resource" [value]="player.balance[resource]" /> }
+          </div>
+          <p>{{ diceCount(i) }} Würfel · {{ player.exploredCulture }} entdeckte Kultur</p>
+          <div class="start-cards">
+            @for (card of player.startCards; track card) {
+              <details>
+                <summary>{{ starts[card].name }}</summary>
+                <span>{{ starts[card].text }}</span>
+              </details>
+            }
+          </div>
+        </article>
+      }
+    </section>
+    <section class="briefing">
+      <div class="briefing-tabs">
+        <button (click)="tab.set('fleet')" [class.active]="tab() === 'fleet'">Logbuch</button>
+        <button (click)="tab.set('hand')" [class.active]="tab() === 'hand'">Handkarten</button>
+      </div>
+      @if (tab() === 'fleet') {
+        <ul class="log-list">
+          @for (line of state().log; track $index) { <li>{{ line }}</li> }
+        </ul>
+      } @else {
+        <div class="hand-list">
+          @if (activeHuman()) {
+            @for (card of current().hand; track $index) {
+              <div class="card-action"><strong>{{ cards[card].name }}</strong><small>{{ cards[card].text }}</small></div>
+            } @empty { <p class="muted">Fliege einen bisher unbesuchten Sektor an, um eine Karte zu ziehen.</p> }
+          } @else { <p class="muted">Die Karten sind sichtbar, wenn du am Zug bist.</p> }
+        </div>
+      }
+    </section>
+  </div>
+</main>
+
+<dialog #modal aria-labelledby="campaign-modal-title" (close)="dialogOpen.set(false)">
+  <button class="icon-button close" (click)="close()" aria-label="Schließen"><orbita-icon name="close" /></button>
+  @switch (panel()) {
+    @case ('setup') {
+      <h2 id="campaign-modal-title">Neue Kampagne</h2>
+      <form class="campaign-form" (ngSubmit)="start()">
+        <div class="fields">
+          <label>Spielerzahl <select name="setupCount" [(ngModel)]="setupCount">
+            @for (count of counts; track count) { <option [ngValue]="count">{{ count }}</option> }
+          </select></label>
+          <label>Startwert <input type="number" min="0" max="4294967295" name="setupSeed" [(ngModel)]="setupSeed"></label>
+        </div>
+        @for (seat of setupSeats.slice(0,setupCount); track $index; let i = $index) {
+          <div class="fields seat-field" [style.--color]="colors[i]">
+            <label>Name <input type="text" [name]="'name' + i" [(ngModel)]="seat.name" maxlength="16"></label>
+            <label>Steuerung <select [name]="'pilot'+i" [(ngModel)]="seat.pilot">
+              @for (pilot of pilots; track pilot.value) { <option [ngValue]="pilot.value">{{ pilot.label }}</option> }
+            </select></label>
+          </div>
+        }
+        <p>Der Start ersetzt die aktuelle Kampagne und teilt zwei Startkarten pro Spieler aus.</p>
+        <button class="primary full" type="submit">Kampagne starten</button>
+      </form>
+    }
+    @case ('simulation') {
+      <h2 id="campaign-modal-title">Balance-Simulation</h2>
+      <p>Bots spielen mit denselben Regeln wie in der Kampagne. Ein identischer Startwert und dieselben Einstellungen ergeben dieselbe Serie.</p>
+      <form class="campaign-form" (ngSubmit)="startSimulation()">
+        <div class="fields">
+          <label>Spielerzahl <select name="simPlayers" [(ngModel)]="simPlayers" [disabled]="running()">
+            @for (count of counts; track count) { <option [ngValue]="count">{{ count }}</option> }
+          </select></label>
+          <label>Partien <select name="simGames" [(ngModel)]="simGames" [disabled]="running()">
+            @for (count of [12,30,60,120]; track count) { <option [ngValue]="count">{{ count }}</option> }
+          </select></label>
+        </div>
+        <div class="fields">
+          <label>Rundenlimit <select name="simRounds" [(ngModel)]="simRounds" [disabled]="running()">
+            @for (count of [25,40,60,100]; track count) { <option [ngValue]="count">{{ count }}</option> }
+          </select></label>
+          <label>Startwert <input type="number" min="0" max="4294967295" name="simSeed" [(ngModel)]="simSeed" [disabled]="running()"></label>
+        </div>
+        <label class="check"><input type="checkbox" name="simMixed" [(ngModel)]="simMixed" [disabled]="running()"> Drei Bot-Strategien mischen</label>
+        @if (running()) {
+          <button type="button" class="outlined full" (click)="stopSimulation()">Simulation stoppen</button>
+        } @else { <button type="submit" class="primary full">Simulation starten</button> }
+      </form>
+      @if (simulation(); as result) {
+        <div class="sim-results" aria-live="polite">
+          <div class="sim-progress"><span>{{ result.finished }} / {{ simTarget() }} Partien</span>
+            <progress [value]="result.finished" [max]="simTarget()"></progress>
+          </div>
+          @if (result.finished) {
+            <p>{{ result.finished - result.draws }} mit Sieger · {{ result.draws }} am Rundenlimit<br>
+              Ø {{ (result.totalRounds / result.finished).toFixed(1) }} Runden · {{ result.homeCaptures }} Heimat-Eroberungen<br>
+              {{ result.coronations }} Krönungen · {{ result.dethronements }} abgesetzte Imperatoren</p>
+            <p>Amtszeit erfüllt in {{ result.survivedReignGames }} Partien. Zwei Drittel erreicht in {{ result.quotaGames }} Partien.</p>
+            <h3>Nach Startposition</h3>
+            <table><thead><tr><th>Platz</th><th>Siege / Einsätze</th><th>Quote</th></tr></thead>
+              <tbody>@for (seat of result.seats; track $index) {
+                <tr><td>Position {{ $index + 1 }}</td><td>{{ seat.wins }} / {{ seat.games }}</td><td>{{ rate(seat) }}</td></tr>
+              }</tbody>
+            </table>
+            <h3>Nach Bot-Strategie</h3>
+            <table><thead><tr><th>Strategie</th><th>Siege / Einsätze</th><th>Quote</th></tr></thead>
+              <tbody>@for (row of strategyRows(result); track row[0]) {
+                @if (row[1].games) {
+                  <tr><td>{{ strategies[row[0]] }}</td><td>{{ row[1].wins }} / {{ row[1].games }}</td><td>{{ rate(row[1]) }}</td></tr>
+                }
+              }</tbody>
+            </table>
+            <h3>Nach Startkarte</h3>
+            <table><thead><tr><th>Startkarte</th><th>Siege / Einsätze</th><th>Quote</th></tr></thead>
+              <tbody>@for (row of cardRows(result); track row[0]) {
+                <tr><td>{{ starts[row[0]].name }}</td><td>{{ row[1].wins }} / {{ row[1].games }}</td><td>{{ rate(row[1]) }}</td></tr>
+              }</tbody>
+            </table>
+            <p>Startwert {{ simConfig().seed }} · Limit {{ simConfig().rounds }} Runden. Partien am Limit zählen als Einsatz ohne Sieg.</p>
+          }
+        </div>
+      }
+    }
+    @case ('rules') {
+      <h2 id="campaign-modal-title">Kampagnenregeln</h2>
+      <h3>Die Karte entdecken</h3>
+      <p>Du startest mit zwei Raketen und zwei Startkarten. Wähle ein anfliegbares Hexfeld. Flüge und Landungen kosten zwei Energie, Schub kann davon eine sparen. Schiffe fliegen höchstens einmal pro Runde. Die erste Ankunft in einem Sektor bringt eine Kartenwahl.</p>
+      <h3>Würfel und Kultur</h3>
+      <p>Würfle bis zu dreimal und nutze bis zu zwei Symbole. Die erste Besiedlung einer bewohnbaren Welt zählt zwei entdeckte Kultur. Bei vier und acht entdeckter Kultur erhältst du je einen Würfel. Für zwei ausgebbare Kultur kannst du einmal pro Runde den letzten Flug oder Handel eines Mitspielers als Bonusaktion kopieren, wenn die Aktion für dich möglich ist.</p>
+      <h3>Wirtschaft und Runde</h3>
+      <p>Gasriesen geben Energie, Erzplaneten Metall und bewohnbare Welten Kultur. Deine Runde umfasst drei Züge. Danach bekommst du zwei Energie und Erträge von bis zu zwei Außenposten. Der Markt kauft Ressourcen für je ein Geld und verkauft sie für je zwei.</p>
+      <h3>Imperator werden</h3>
+      <p>Der Titel wird am Rundenende vergeben, sobald du deine Heimat und entweder eine fremde Heimatwelt oder ein Drittel aller besetzbaren Planeten kontrollierst. Erfüllen mehrere Spieler die Bedingung, entscheidet zuerst die Zahl der Planeten, danach die Zahl der fremden Heimatwelten und danach die nächste Zugreihenfolge.</p>
+      <p>Der Imperator erhält pro Runde eine zusätzliche Energie und bei Angriffen einen Stärkepunkt. Die übrigen Spieler dürfen sich gegenseitig weder im Orbit noch am Boden angreifen. Handel und Erkundung bleiben möglich.</p>
+      <h3>Den Thron verteidigen</h3>
+      <p>Fällt die Heimatwelt des Imperators, endet der Titel sofort. Der Imperator gewinnt am Rundenende, wenn er mindestens {{ reignRounds }} volle Runden im Amt war und mindestens zwei Drittel aller besetzbaren Planeten hält. Leere Sektoren zählen nicht zum Anteil.</p>
+      <button class="primary full" (click)="close()">Zur Sternenkarte</button>
+    }
+  }
+</dialog>

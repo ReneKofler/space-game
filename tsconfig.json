@@ -5,6 +5,7 @@
     "moduleResolution": "bundler",
     "strict": true,
     "isolatedModules": true,
+    "rewriteRelativeImportExtensions": true,
     "skipLibCheck": true,
     "experimentalDecorators": true
   },

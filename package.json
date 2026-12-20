@@ -6,7 +6,7 @@
   "scripts": {
     "start": "ng serve",
     "build": "ng build",
-    "test": "node --test game.test.mjs"
+    "test": "node --test game.test.mjs campaign.test.mjs"
   },
   "engines": { "node": "^22.18.0 || ^24.0.0" },
   "dependencies": {

@@ -1,4 +1,4 @@
-import { afterNextRender, Component, computed, DestroyRef, ElementRef, inject, signal, viewChild } from '@angular/core';
+import { afterNextRender, Component, computed, DestroyRef, ElementRef, inject, output, signal, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Amount, Icon, Rocket } from './graphics';
 import { Orbita } from './game';
@@ -26,6 +26,7 @@ type Panel = 'rules' | 'setup' | 'results' | 'fuel' | 'world';
   templateUrl: './app.html'
 })
 export class App {
+  readonly openCampaign = output<void>();
   private readonly modal = viewChild.required<ElementRef<HTMLDialogElement>>('modal');
   private readonly map = viewChild.required<ElementRef<HTMLElement>>('map');
   private readonly destroy = inject(DestroyRef);
@@ -35,6 +36,7 @@ export class App {
   readonly rounds = Orbita.rounds;
   readonly counts = [2,3,4,5,6];
   readonly slots = [0,1];
+  readonly resources = ['energy', 'culture', 'metal', 'money'] as const;
   readonly defaults = Array.from({ length: 6 }, (_, index) => 'Spieler ' + (index + 1));
   readonly panel = signal<Panel>('rules');
   readonly sound = signal(false);
