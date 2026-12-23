@@ -1,13 +1,39 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  available, battleStrength, beginAction, canCopy, chooseCard, distance, imperialControl, neighbors,
+  available, battleStrength, beginAction, canCopy, chooseCard, distance, finishPlayerRound, imperialControl, neighbors,
   newCampaign, playReserve, restoreCampaign, terraformRequirement
 } from './src/campaign.ts';
 import { botTurn, simulateOne, simulationStats } from './src/campaign-bots.ts';
 
 const seats = [{ name:'Nova', pilot:'human' }, { name:'Orion', pilot:'balanced' }];
 const game = () => newCampaign(seats, 30973);
+
+test('Nach zwei Zügen kann ein Spieler seinen letzten Zug überspringen', () => {
+  const state = game();
+  for (let turn = 0; turn < 4; turn++) assert.ok(beginAction(state, {kind:'fuel'}));
+  assert.equal(state.current, 0);
+  assert.ok(finishPlayerRound(state));
+  assert.equal(state.players[0].passed, true);
+  assert.equal(state.current, 1);
+  assert.equal(state.turnsPlayed, 4);
+  assert.ok(beginAction(state, {kind:'fuel'}));
+  assert.equal(state.round, 2);
+  assert.equal(state.players[0].passed, undefined);
+  assert.ok(beginAction(state, {kind:'fuel'}));
+  assert.equal(state.current, 0);
+});
+
+test('Passen überspringt weitere Züge nur bis zum nächsten Rundenbeginn', () => {
+  const state = game();
+  assert.ok(finishPlayerRound(state));
+  assert.ok(beginAction(state, {kind:'fuel'}));
+  assert.equal(state.current, 1);
+  assert.equal(state.turn, 3);
+  assert.ok(finishPlayerRound(state));
+  assert.equal(state.round, 2);
+  assert.ok(state.players.every(player => !player.passed));
+});
 
 test('Hexkarte, Startkarten und reproduzierbarer Aufbau für zwei bis sechs Spieler', () => {
   for (let count = 2; count <= 6; count++) {

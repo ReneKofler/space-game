@@ -15,7 +15,7 @@ export type Tile = {
 export type Player = Seat & {
   home: number; balance: Balance;
   startCards: StartCard[]; engineerUsed: boolean; hand: Card[]; techCount: number;
-  harvested: number[]; copied: boolean; timedOutWorlds?: number[]; conquestRewarded?: boolean;
+  harvested: number[]; copied: boolean; passed?: true; timedOutWorlds?: number[]; conquestRewarded?: boolean;
 };
 
 export type Action =
@@ -623,6 +623,7 @@ function startRound(state: CampaignState) {
   state.turn = 0;
   for (const unit of state.units) unit.used = false;
   for (const [index, player] of state.players.entries()) {
+    delete player.passed;
     player.copied = false;
     player.harvested = [];
     player.balance.energy += state.imperator?.player === index ? 3 : 2;
@@ -679,6 +680,19 @@ function finish(state: CampaignState, action: Action, bonus: boolean) {
   state.lastCopy = copyKinds.some(kind => kind === action.kind)
     ? { kind: action.kind as typeof copyKinds[number], actor: state.current }
     : undefined;
+  advanceTurn(state);
+}
+
+export function finishPlayerRound(state: CampaignState): boolean {
+  if (state.winner !== null || state.offer || active(state).passed) return false;
+  active(state).passed = true;
+  state.lastCopy = undefined;
+  growLog(state, active(state).name + ' ist für diese Runde fertig.');
+  advanceTurn(state);
+  return true;
+}
+
+function advanceTurn(state: CampaignState) {
   do {
     state.turn++;
     if (state.turn === state.players.length * 3) {
@@ -689,7 +703,7 @@ function finish(state: CampaignState, action: Action, bonus: boolean) {
       startRound(state);
     }
     state.current = (state.round - 1 + state.turn) % state.players.length;
-  } while (!isPresent(state, state.current));
+  } while (active(state).passed || !isPresent(state, state.current));
 }
 
 export function describeAction(state: CampaignState, action: Action): string {

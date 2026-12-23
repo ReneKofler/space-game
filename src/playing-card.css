@@ -1,0 +1,113 @@
+:host {
+  display: block;
+  container-type: inline-size;
+  width: 100%;
+  min-width: 0;
+  max-width: 235px;
+  color: #242135;
+}
+
+.playing-card {
+  --card-edge: #d3b176;
+  --card-paper: #f3e7d0;
+  --card-ink: #3a2a19;
+  position: relative;
+  display: grid;
+  grid-template-rows: auto auto minmax(74px, 1fr) auto;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 100%;
+  padding: clamp(5px, 1vw, 9px);
+  border: 1px solid var(--card-edge);
+  border-radius: 12px;
+  background: linear-gradient(155deg, #fff8eb99, transparent 63%), var(--card-paper);
+  color: var(--card-ink);
+  text-align: left;
+  box-shadow: 0 2px 0 #70604d, 0 5px 13px #0006, inset 0 0 0 2px #fff8e888;
+}
+
+.playing-card[data-kind="order"] {
+  --card-edge: #79b9c9;
+  --card-paper: #d9e8e9;
+  --card-ink: #12363f;
+}
+
+.playing-card[data-kind="tech"] {
+  --card-edge: #a68fc3;
+  --card-paper: #e7deee;
+  --card-ink: #3c2851;
+}
+
+.card-masthead, .card-imprint {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  padding-inline: 5px;
+  font-size: clamp(9px, 1.4vw, 11px);
+  font-weight: 700;
+}
+
+.card-masthead {
+  min-height: 25px;
+  border: 1px solid var(--card-edge);
+  border-bottom: 0;
+  border-radius: 6px 6px 0 0;
+  letter-spacing: .035em;
+  text-transform: uppercase;
+}
+
+.card-masthead orbita-icon {
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  align-self: stretch;
+  margin: auto 0;
+}
+
+.card-illustration {
+  display: block;
+  aspect-ratio: 1;
+  background-image: url('../assets/card-illustrations.jpg');
+  background-size: 400% 400%;
+  background-repeat: no-repeat;
+  background-color: #132137;
+  border: 1px solid var(--card-edge);
+}
+
+.card-rules {
+  display: grid;
+  align-content: start;
+  gap: 5px;
+  padding: 8px 6px 7px;
+  border-inline: 1px solid var(--card-edge);
+  overflow-wrap: anywhere;
+}
+
+.card-rules strong {
+  font: 700 clamp(13px, 9.5cqw, 19px)/1.08 Georgia, serif;
+  hyphens: auto;
+}
+
+.card-rules > span {
+  font-size: clamp(11px, 1.35vw, 13px);
+  line-height: 1.3;
+}
+
+.card-imprint {
+  min-height: 23px;
+  border: 1px solid var(--card-edge);
+  border-radius: 0 0 6px 6px;
+}
+
+.imprint-name {
+  margin-left: auto;
+  font-size: 8px;
+  letter-spacing: .12em;
+}
+
+.imprint-logo {
+  color: var(--card-ink);
+}
+

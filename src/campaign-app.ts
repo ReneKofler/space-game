@@ -1,11 +1,12 @@
 import { afterRenderEffect, Component, computed, effect, ElementRef, OnDestroy, signal, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Amount, Icon } from './graphics';
+import { PlayingCard } from './playing-card';
 import { cards, colors, planetKinds, resources, starts } from './campaign-data';
 import { botTurn, simulateOne, simulationStats, strategyNames } from './campaign-bots';
 import {
   actionTile, available, battleStrength, beginAction, canCopy, chooseCard, describeAction,
-  coronationWorlds, findUnit, handLimit, imperialControl, isBlockaded, isColony, movementCost, newCampaign,
+  coronationWorlds, findUnit, finishPlayerRound, handLimit, imperialControl, isBlockaded, isColony, movementCost, newCampaign,
   playReserve, price, reignRounds, rewardReasons,
   restoreCampaign, terraformRequirement, victoryWorlds
 } from './campaign';
@@ -17,19 +18,24 @@ const localKey = 'orbita-campaign-v1';
 const initialSeats: Seat[] = [
   { name: 'Spieler 1', pilot: 'human' }, { name: 'Nova', pilot: 'balanced' }, { name: 'Orion', pilot: 'aggressive' }
 ];
-type Panel = 'setup' | 'simulation' | 'rules';
+type Panel = 'setup' | 'simulation' | 'rules' | 'cards' | 'log';
 type ActionPanel = 'tile' | 'market';
+type SectorForces = { owner: number; rockets: number; ships: number; ground: number; cargo: number };
+type UnitMarker = { icon: string; label: string; count: number; owner: number | null };
+const mapTypes = { home: 'Heimat', habitat: 'Kultur', ore: 'Erz', gas: 'Gas', void: '' };
 
 @Component({
   selector: 'orbita-root',
-  imports: [FormsModule, Amount, Icon],
+  imports: [FormsModule, Amount, Icon, PlayingCard],
   templateUrl: './campaign-app.html',
   styleUrl: './campaign-app.css'
 })
 export class CampaignApp implements OnDestroy {
   readonly modal = viewChild.required<ElementRef<HTMLDialogElement>>('modal');
-  readonly actionModal = viewChild<ElementRef<HTMLDialogElement>>('actionModal');
+  readonly actionModal = viewChild<ElementRef<HTMLElement>>('actionModal');
   readonly actionPanel = signal<ActionPanel | null>(null);
+  readonly actionOpen = computed(() => !!this.actionPanel() || (this.activeHuman() && this.resolving()));
+  private actionTrigger?: HTMLElement;
   readonly inspectNextTile = signal(false);
   readonly state = signal(this.load());
   readonly current = computed(() => this.state().players[this.state().current]);
@@ -46,6 +52,13 @@ export class CampaignApp implements OnDestroy {
   readonly replacement = signal<number | undefined>(undefined);
   readonly paused = signal(false);
   readonly panel = signal<Panel>('rules');
+  readonly cardSeat = signal(0);
+  readonly cardPlayer = computed(() => this.state().players[this.cardSeat()]);
+  readonly ownHandVisible = computed(() => {
+    const state = this.state();
+    return this.cardPlayer().pilot === 'human' &&
+      (this.cardSeat() === state.current || state.players.filter(player => player.pilot === 'human').length === 1);
+  });
   readonly dialogOpen = signal(false);
   readonly cards = cards;
   readonly starts = starts;
@@ -54,6 +67,7 @@ export class CampaignApp implements OnDestroy {
   readonly rewardReasons = rewardReasons;
   readonly movementCost = movementCost;
   readonly planetKinds = planetKinds;
+  readonly mapTypes = mapTypes;
   readonly resources = resources;
   readonly reignRounds = reignRounds;
   readonly coronationWorlds = coronationWorlds;
@@ -121,15 +135,41 @@ export class CampaignApp implements OnDestroy {
   readonly activeHuman = computed(() => this.current().pilot === 'human' && this.state().winner === null);
   readonly hasBots = computed(() => this.state().players.some(player => player.pilot !== 'human'));
   readonly fleet = computed(() => {
-    const groups = this.state().tiles.map(() => ({ rockets:0, ships:0, troops:0, owners:new Set<number>() }));
-    for (const unit of this.state().units) {
-      const field = groups[unit.at];
+    const state = this.state();
+    const groups = state.tiles.map(() => new Map<number, SectorForces>());
+    function forces(tile: number, owner: number) {
+      const sector = groups[tile];
+      let group = sector.get(owner);
+      if (!group) {
+        group = { owner, rockets: 0, ships: 0, ground: 0, cargo: 0 };
+        sector.set(owner, group);
+      }
+      return group;
+    }
+    for (const unit of state.units) {
+      const field = forces(unit.at, unit.owner);
       if (unit.kind === 'rocket') field.rockets++;
       else field.ships++;
-      if (unit.cargo) field.troops++;
-      field.owners.add(unit.owner);
+      if (unit.cargo) field.cargo++;
     }
-    return groups;
+    for (const tile of state.tiles) {
+      if (tile.owner !== null && tile.troops) forces(tile.id, tile.owner).ground = tile.troops;
+    }
+    return groups.map(sector => {
+      const crews = [...sector.values()].sort((a,b) => a.owner - b.owner);
+      const markers: UnitMarker[] = [];
+      function add(icon: string, label: string, plural: string, amount: (crew: SectorForces) => number) {
+        const present = crews.filter(crew => amount(crew) > 0);
+        if (!present.length) return;
+        const count = present.reduce((sum, crew) => sum + amount(crew), 0);
+        markers.push({ icon, label: count === 1 ? label : plural, count,
+          owner: present.length === 1 ? present[0].owner : null });
+      }
+      add('rocket', 'Rakete', 'Raketen', crew => crew.rockets);
+      add('warship', 'Kampfschiff', 'Kampfschiffe', crew => crew.ships);
+      add('troop', 'Bodentrupp', 'Bodentrupps', crew => crew.ground + crew.cargo);
+      return { crews, markers };
+    });
   });
 
   readonly view = computed(() => {
@@ -175,15 +215,19 @@ export class CampaignApp implements OnDestroy {
     });
     afterRenderEffect(() => {
       const dialog = this.actionModal()?.nativeElement;
-      const open = !!this.actionPanel() || (this.activeHuman() && this.resolving());
-      if (!dialog || dialog.open === open) return;
-      if (open) dialog.showModal();
-      else dialog.close();
+      this.resolving();
+      if (dialog) {
+        if (!dialog.contains(document.activeElement)) dialog.focus();
+      } else if (this.actionTrigger) {
+        this.actionTrigger.focus({ preventScroll: true });
+        this.actionTrigger = undefined;
+      }
     });
     effect(onCleanup => {
       const state = this.state();
       const bot = state.players[state.current].pilot;
-      if (bot === 'human' || this.paused() || state.winner !== null || this.running() || this.dialogOpen()) return;
+      const blockingDialog = this.dialogOpen() && this.panel() !== 'log';
+      if (bot === 'human' || this.paused() || state.winner !== null || this.running() || blockingDialog) return;
       const timer = setTimeout(() => {
         this.change(draft => botTurn(draft,bot));
         this.focusHuman(state.current);
@@ -225,6 +269,24 @@ export class CampaignApp implements OnDestroy {
     if (!tile.revealed) return 'Unbekannter Sektor';
     return tile.wormholeTo !== undefined ? 'Wurmloch' : tile.name;
   }
+
+  mapLabel(tile: Tile, discover: boolean, crowned: boolean, markers: UnitMarker[]) {
+    const name = this.tileName(tile) + ' (' + tile.q + ', ' + tile.r + ')';
+    const prefix = discover ? 'Erkunden · ' : '';
+    if (!tile.revealed) return prefix + name;
+    const details: string[] = [];
+    if (crowned) details.push('Heimat des Imperators');
+    else if (tile.kind !== 'void') details.push(planetKinds[tile.kind].name);
+    if (tile.owner !== null) details.push('Kontrolle: ' + this.state().players[tile.owner].name);
+    if (isColony(tile)) details.push('Vollständig terraformiert');
+    else if (tile.terraformPending) details.push('Terraforming läuft');
+    else if (tile.outpost) details.push('Außenposten');
+    for (const marker of markers) {
+      const owner = marker.owner === null ? 'mehrerer Spieler' : 'von ' + this.state().players[marker.owner].name;
+      details.push(marker.count + ' ' + marker.label + ' ' + owner);
+    }
+    return [prefix + name, ...details].join(' · ');
+  }
   togglePause() { this.paused.update(paused => !paused); }
   actionName(action: Action) { return describeAction(this.state(),action); }
   cost(action: Action) { return price(this.state(),action); }
@@ -232,16 +294,31 @@ export class CampaignApp implements OnDestroy {
   copyable(action: Action) { return canCopy(this.state(),action); }
   resolving() { return !!this.state().offer; }
 
-  selectField(field: Tile) {
+  selectField(field: Tile, event: Event) {
     this.selected.set(field.id);
     const flight = this.activeHuman() && !this.inspectNextTile() && this.discoveryFlights().get(field.id);
     this.inspectNextTile.set(false);
     if (flight) this.take(flight);
     else this.actionPanel.set('tile');
+    if (this.actionOpen()) this.actionTrigger = event.currentTarget as HTMLElement;
+  }
+
+  openMarket(event: Event) {
+    this.actionTrigger = event.currentTarget as HTMLElement;
+    this.actionPanel.set('market');
   }
 
   closeActions() {
     this.actionPanel.set(null);
+  }
+
+  finishRound() {
+    const previous = this.state().current;
+    this.change(finishPlayerRound);
+    this.actionPanel.set(null);
+    this.inspectNextTile.set(false);
+    this.pactPartner = -1;
+    this.focusHuman(previous);
   }
 
   take(action: Action, bonus = false) {
@@ -277,6 +354,11 @@ export class CampaignApp implements OnDestroy {
     if (!this.modal().nativeElement.open) this.modal().nativeElement.showModal();
   }
 
+  openCards(seat: number) {
+    this.cardSeat.set(seat);
+    this.open('cards');
+  }
+
   close() {
     this.dialogOpen.set(false);
     this.modal().nativeElement.close();
@@ -302,6 +384,7 @@ export class CampaignApp implements OnDestroy {
     this.replacement.set(undefined);
     this.paused.set(false);
     this.inspectNextTile.set(false);
+    this.closeActions();
     this.close();
   }
 

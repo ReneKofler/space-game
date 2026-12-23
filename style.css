@@ -19,7 +19,7 @@ button{border:none;background:none;cursor:pointer;gap:9px;justify-content:center
 button:disabled{opacity:.42;cursor:default}
 button:focus-visible,input:focus-visible{outline:2px solid var(--gold);outline-offset:3px}
 button,input{-webkit-tap-highlight-color:transparent}
-.icon{width:20px;height:20px;flex-shrink:0}
+.icon{width:var(--icon-size,20px);height:var(--icon-size,20px);flex-shrink:0}
 .icon-button{width:42px;height:42px;border-radius:50%;color:#cad6eb}
 .icon-button:enabled:hover,.outlined:hover{background:#ffffff10;color:white;border-color:#accbff90}
 .outlined{border:1px solid #a6c1f144;background:#819ed40c;border-radius:12px;padding:0 18px;height:44px}
@@ -64,7 +64,9 @@ dialog h2{font-size:26px;margin-right:32px;overflow-wrap:anywhere}
 dialog h3{margin:20px 0 10px;font-size:17px;color:#e5edfc}
 dialog p{margin:12px 0;color:#becee5;font-size:15px;line-height:1.55}
 dialog p b{color:#f6f7ff}
-.close{position:absolute;top:18px;right:16px}
+.icon-button.close{position:absolute;top:18px;right:16px}
+.icon-button.close,.icon-button.close:enabled:hover{background:transparent;border-color:transparent}
+.icon-button.close:enabled:hover{color:#fff}
 .primary{border-radius:12px;color:#0f182a;background:var(--gold);height:48px;padding:0 16px;font-weight:700}
 .primary:hover{background:#ffdf91}
 .full{width:100%;margin-top:18px}
@@ -83,7 +85,7 @@ dialog p b{color:#f6f7ff}
   .brand img{width:29px}
   nav{gap:3px}
   nav button,nav .icon-button,nav .outlined{width:31px;height:36px;border:none;background:none}
-  .icon{width:18px;height:18px}
+  .icon{width:var(--icon-size,18px);height:var(--icon-size,18px)}
   main{background-size:auto,auto 85%}
   h1{font-size:18px;overflow-wrap:anywhere}
   dialog{padding:23px}
