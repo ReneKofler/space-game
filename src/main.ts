@@ -1,4 +1,4 @@
 import { bootstrapApplication } from '@angular/platform-browser';
-import { Shell } from './shell';
+import { CampaignApp } from './campaign-app';
 
-bootstrapApplication(Shell).catch(error => console.error(error));
+bootstrapApplication(CampaignApp).catch(error => console.error(error));

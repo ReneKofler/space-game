@@ -24,35 +24,24 @@ Den Produktionsbuild findest du in `dist/orbita/browser`.
 
 Das Google Pixel 8 Pro ist das Referenzgerät für Layout und Bedienung des Mobilmodus.
 
-## Kampagne und Bots
+## Erkundung und Bots
 
-Im Kampagnenmodus erkundet ihr eine verdeckte Hexkarte von außen nach innen. Über **Neue Kampagne** wählt ihr für jede der zwei bis sechs Positionen einen Menschen oder einen Bot. Alle bekommen zwei ausgeloste Startkarten. Erkundung bringt Manöver und Technologien.
+An jede Heimatwelt grenzt ein Planet. Ein zweiter Planet liegt zwei Felder entfernt. Ein zusätzlicher Gasriese liegt in der Mitte. Außer den Paaren aus Heimatwelt und Nachbarplanet berühren sich keine Planeten. Die übrigen Sektoren sind leer und können durchflogen werden. Zwei davon enthalten ein verbundenes Wurmlochpaar. Sobald ein Eingang entdeckt ist, zeigt die Karte beide Enden. Ein startbereites Schiff kann für eine Energie durch das Wurmloch fliegen. Über **Neues Spiel** wählt ihr für jede der zwei bis sechs Positionen einen Menschen oder einen Bot. Alle bekommen zwei ausgeloste Startkarten. Erkundung bringt Manöver und Technologien.
 
-Flüge und Gefechte verwenden Symbolwürfel. Du darfst bis zu dreimal würfeln und für die Aktion bis zu zwei Symbole nutzen. Erkundete Kultur schaltet dauerhaft zusätzliche Würfel frei. Ausgebbare Kultur erlaubt eine Kopie des letzten Flugs oder Handels eines Mitspielers vor dem eigenen Zug. Handel, Außenposten und Werften finanzieren die Flotte.
+Flüge kosten eine Energie und Landungen zwei. Im Kampf gewinnt der Angriff, wenn seine Stärke über der Verteidigung liegt. Kampfschiffe können einen Angriff aus dem Ausgangssektor im Orbit oder im Zielsektor am Boden unterstützen. Für zwei Kultur könnt ihr einmal pro Runde den letzten Flug oder Handel eines Mitspielers kopieren.
 
-## Imperator und Sieg
+Die beiden Startkarten liegen offen aus. Beim ersten Besuch in einem Sektor, beim Bau des ersten Außenpostens und bei der ersten Eroberung zieht ihr bis zu zwei Karten und könnt eine davon behalten. Wer bereits drei Handkarten hat, kann eine davon tauschen.
 
-Am Rundenende kann Imperator werden, wer die eigene Heimat und entweder mindestens eine fremde Heimatwelt oder ein Drittel aller besetzbaren Planeten kontrolliert. Bei mehreren Kandidaten entscheidet die Zahl der gehaltenen Planeten, bei Gleichstand die Zahl der fremden Heimatwelten und danach die nächste Zugreihenfolge.
+## Terraforming, Imperator und Sieg
 
+Baue auf einer besiedelten Welt einen Außenposten, um mit dem Terraforming zu beginnen. Bewohnbare Welten brauchen eine Stufe. Erzplaneten und Gasriesen brauchen zwei. Jede Stufe kostet eine Energie und ein Metall und wird am Rundenende fertig. Vollständig terraformierte Welten liefern pro Runde zwei Einheiten ihrer Planetenressource. Kampfschiffe im feindlichen Orbit unterbrechen den Ertrag und pausieren laufende Arbeiten. Eroberte Welten behalten ihren Fortschritt. Die Startheimat ist geschützt.
+
+- Der freie Thron wird am Rundenende vergeben. Wer mindestens drei vollständig terraformierte Welten hat, kann gekrönt werden. Bei mehreren Kandidaten entscheidet die Anzahl terraformierter Welten und bei Gleichstand die Zugreihenfolge der nächsten Runde.
 - Der Imperator erhält pro Runde eine zusätzliche Energie und bei Angriffen einen zusätzlichen Stärkepunkt.
-- Die übrigen Spieler halten untereinander Waffenruhe, im Orbit und am Boden. Sie können den Imperator weiterhin angreifen.
-- Verliert der Imperator seine ursprüngliche Heimatwelt, fällt der Titel sofort. Ein neuer Titel kann am nächsten Rundenende vergeben werden.
-- Der Imperator gewinnt, wenn er am Rundenende mindestens drei volle Runden im Amt war und mindestens zwei Drittel aller besetzbaren Planeten kontrolliert. Leere Sektoren zählen nicht.
+- Der Imperator hat nach der Krönung drei Runden Zeit. Er gewinnt am Rundenende mit mindestens vier vollständig terraformierten Welten ohne Blockade.
+- Sinkt sein Besitz auf höchstens zwei vollständig terraformierte Welten, verliert er den Titel sofort. Nach Ablauf der Amtsfrist kann er erst wieder gekrönt werden, wenn er eine weitere terraformierte Welt hinzugewinnt.
 
-**Simulation** lässt Bots dieselben Regeln spielen. Der Startwert macht Läufe bei identischen Einstellungen reproduzierbar. Die Auswertung zeigt Siege nach Position, Bot-Strategie und Startkarte sowie Partien, die das gewählte Rundenlimit erreichen. Zusätzlich zählt sie Krönungen und Absetzungen und zeigt, wie oft jede der beiden Siegbedingungen erreicht wurde. Siege nach Startkarte zählen pro Einsatz der Karte. Diese Quoten messen das Verhalten der gewählten Bots und können gemeinsam mit menschlichen Spieltests für die Balance genutzt werden.
-
-Der Modus **Kurzes Spiel** ist über die Kampagnenansicht erreichbar und speichert seine Partien separat.
-
-## Spielidee
-
-Jede Heimbasis hat eine Farbe, zwei Raketen, zwei Energie und eine Kultur. Metall und Geld starten bei null. In der Mitte liegt ein Planet mehr aus, als ihr Spieler seid. Jeder Planet hat eigene Flugkosten und Erträge.
-
-Für den Prototyp gelten folgende Regeln.
-
-- Ein Orbit bringt Energie und Geld. Eine Landung bringt Kultur und Metall und belegt den Landeplatz bis zum Ende der Runde.
-- Wer auftankt, erhält zwei Energie und verbraucht eine der beiden Aktionen dieser Runde.
-- Jede Person ist zweimal pro Runde am Zug. Zum Rundenwechsel kehren die Raketen zurück, jede Basis erhält eine Energie und der nächste Spieler eröffnet die Runde.
-- Nach fünf Runden gewinnt, wer die meiste Kultur hat. Bei Gleichstand gibt es einen geteilten Sieg.
+**Simulation** lässt Bots dieselben Regeln spielen. Der Startwert macht Läufe bei identischen Einstellungen reproduzierbar. Die Auswertung zeigt Siege nach Position, Bot-Strategie und Startkarte sowie Krönungen, Absetzungen, abgelaufene Amtsfristen und durch Blockaden verhinderte Siege. Siege nach Startkarte zählen pro Einsatz der Karte.
 
 ## Illustrationen
 

@@ -1,12 +1,6 @@
 import { Component, input } from '@angular/core';
-import type { Resource } from './game';
-
-const resourceNames: Record<Resource, string> = {
-  energy: 'Energie',
-  culture: 'Kultur',
-  metal: 'Metall',
-  money: 'Geld'
-};
+import { resourceNames } from './campaign-data';
+import type { Resource } from './campaign-data';
 
 @Component({
   selector: 'orbita-icon',
@@ -16,13 +10,6 @@ const resourceNames: Record<Resource, string> = {
 export class Icon {
   readonly name = input.required<string>();
 }
-
-@Component({
-  selector: 'orbita-rocket',
-  templateUrl: './rocket.html',
-  styles: ':host { display: contents; }'
-})
-export class Rocket {}
 
 @Component({
   selector: 'orbita-amount',
