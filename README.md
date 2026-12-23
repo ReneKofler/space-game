@@ -20,6 +20,10 @@ npm run build
 
 Den Produktionsbuild findest du in `dist/orbita/browser`.
 
+## Mobilmodus
+
+Das Google Pixel 8 Pro ist das Referenzgerät für Layout und Bedienung des Mobilmodus.
+
 ## Kampagne und Bots
 
 Im Kampagnenmodus erkundet ihr eine verdeckte Hexkarte von außen nach innen. Über **Neue Kampagne** wählt ihr für jede der zwei bis sechs Positionen einen Menschen oder einen Bot. Alle bekommen zwei ausgeloste Startkarten. Erkundung bringt Manöver und Technologien.
