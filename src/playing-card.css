@@ -13,7 +13,7 @@
   --card-ink: #3a2a19;
   position: relative;
   display: grid;
-  grid-template-rows: auto auto minmax(74px, 1fr) auto;
+  grid-template-rows: auto auto minmax(var(--card-rules-height, 74px), 1fr) auto;
   box-sizing: border-box;
   width: 100%;
   min-height: 100%;

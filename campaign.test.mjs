@@ -1,68 +1,96 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  available, battleStrength, beginAction, canCopy, chooseCard, distance, finishPlayerRound, imperialControl, neighbors,
-  newCampaign, playReserve, restoreCampaign, terraformRequirement
+  assignCombatDice, available, battleStrength, beginAction, canCopy, chooseCard, coronationWorlds, distance,
+  finishPlayerRound, handLimit, imperialControl, neighbors, newCampaign, playReserve, restoreCampaign, roundIncomeForecast,
+  productionYield, terraformBlocker, terraformRequirement, troopAdvantage, troopCount, victoryWorlds
 } from './src/campaign.ts';
 import { botTurn, simulateOne, simulationStats } from './src/campaign-bots.ts';
 
 const seats = [{ name:'Nova', pilot:'human' }, { name:'Orion', pilot:'balanced' }];
 const game = () => newCampaign(seats, 30973);
+const sellEnergy = {kind:'sell',resource:'energy',quantity:1};
 
-test('Nach zwei Zügen kann ein Spieler seinen letzten Zug überspringen', () => {
+test('Am Markt geht pro Kauf oder Verkauf genau eine Ressource über den Tisch', () => {
   const state = game();
-  for (let turn = 0; turn < 4; turn++) assert.ok(beginAction(state, {kind:'fuel'}));
+  Object.assign(state.players[0].balance,{energy:5,metal:5,culture:5,money:5});
+  const trades = available(state).filter(action => action.kind === 'buy' || action.kind === 'sell');
+  assert.equal(trades.length,6);
+  for (const trade of trades) {
+    assert.equal(trade.quantity,1);
+    assert.equal(beginAction(state,{...trade,quantity:2}),false);
+  }
+  assert.ok(beginAction(state,{kind:'buy',resource:'energy',quantity:1}));
+  assert.equal(state.players[0].balance.energy,6);
+  assert.equal(state.players[0].balance.money,3);
+});
+
+test('Eine Runde läuft ohne Zuglimit, bis beide Spieler passen', () => {
+  const state = game();
+  for (const player of state.players) player.balance.metal = 10;
+  for (let turn = 0; turn < 8; turn++) assert.ok(beginAction(state,{kind:'sell',resource:'metal',quantity:1}));
+  assert.equal(state.round,1);
   assert.equal(state.current, 0);
   assert.ok(finishPlayerRound(state));
   assert.equal(state.players[0].passed, true);
   assert.equal(state.current, 1);
-  assert.equal(state.turnsPlayed, 4);
-  assert.ok(beginAction(state, {kind:'fuel'}));
+  assert.equal(state.turnsPlayed, 8);
+  assert.ok(beginAction(state,sellEnergy));
+  assert.equal(beginAction(state, {kind:'fuel'}),false);
+  assert.equal(state.round, 1);
+  assert.ok(finishPlayerRound(state));
   assert.equal(state.round, 2);
   assert.equal(state.players[0].passed, undefined);
-  assert.ok(beginAction(state, {kind:'fuel'}));
+  assert.ok(beginAction(state,sellEnergy));
   assert.equal(state.current, 0);
 });
 
 test('Passen überspringt weitere Züge nur bis zum nächsten Rundenbeginn', () => {
   const state = game();
   assert.ok(finishPlayerRound(state));
-  assert.ok(beginAction(state, {kind:'fuel'}));
+  assert.ok(beginAction(state,sellEnergy));
   assert.equal(state.current, 1);
-  assert.equal(state.turn, 3);
+  assert.equal(state.turn, 2);
   assert.ok(finishPlayerRound(state));
   assert.equal(state.round, 2);
   assert.ok(state.players.every(player => !player.passed));
 });
 
-test('Hexkarte, Startkarten und reproduzierbarer Aufbau für zwei bis sechs Spieler', () => {
-  for (let count = 2; count <= 6; count++) {
-    const roster = Array.from({length:count}, (_,i) => ({name:'Basis ' + i,pilot:'balanced'}));
-    const state = newCampaign(roster,42);
-    assert.deepEqual(state,newCampaign(roster,42));
-    assert.equal(state.tiles.length,count < 5 ? 37 : 61);
-    const center = state.tiles.find(tile => tile.q === 0 && tile.r === 0);
-    assert.equal(center.kind,'gas');
-    assert.equal(state.tiles.filter(tile => tile.kind === 'home').length,count);
-    assert.equal(state.tiles.filter(tile => terraformRequirement(tile) > 0).length,2 * count + 1);
-    assert.equal(state.tiles.filter(tile => tile.kind === 'void').length,state.tiles.length - (3 * count + 1));
-    const homePairs = [];
-    for (const [index, player] of state.players.entries()) {
-      assert.equal(new Set(player.startCards).size,2);
-      assert.equal(state.units.filter(unit => unit.owner === index && unit.kind === 'rocket').length,2);
-      assert.equal(state.tiles[player.home].owner,index);
-      const home = state.tiles[player.home];
-      const nearby = neighbors(state,home);
-      assert.deepEqual(nearby.map(tile => tile.kind).sort(),['habitat','void','void']);
-      const habitat = nearby.find(tile => tile.kind === 'habitat');
-      homePairs.push([Math.min(home.id,habitat.id),Math.max(home.id,habitat.id)]);
-      assert.ok(state.tiles.some(tile => tile.kind === 'ore' && distance(home,tile) === 2));
-      assert.equal(distance(home,center),state.radius);
-    }
-    const planets = state.tiles.filter(tile => tile.kind !== 'void');
-    const touching = planets.flatMap((first,index) =>
-      planets.slice(index + 1).filter(second => distance(first,second) === 1).map(second => [first.id,second.id]));
-    assert.deepEqual(touching,homePairs.sort((a,b) => a[0] - b[0]));
+test('Symmetrische Hexkarte für zwei Spieler mit verdeckten Feldern und gegenüberliegenden Heimaten', () => {
+  const state = newCampaign(seats,42);
+  assert.deepEqual(state,newCampaign(seats,42));
+  const rows = new Map(state.tiles.map(tile => [tile.r,0]));
+  for (const tile of state.tiles) rows.set(tile.r, rows.get(tile.r) + 1);
+  assert.deepEqual([...rows.values()],[4,5,6,7,6,5,4]);
+  const center = state.tiles.find(tile => tile.q === 0 && tile.r === 0);
+  assert.equal(center.kind,'gas');
+  assert.equal(state.tiles.filter(tile => tile.kind === 'home').length,2);
+  for (const tile of state.tiles) {
+    assert.equal(tile.revealed,tile.kind === 'home');
+    assert.equal(tile.visited,tile.kind === 'home');
+  }
+  assert.equal(state.tiles.filter(tile => terraformRequirement(tile) > 0).length,7);
+  assert.equal(state.tiles.filter(tile => tile.kind === 'asteroid').length,2);
+  const portals = state.tiles.filter(tile => tile.wormholeTo !== undefined);
+  assert.equal(portals.length,2);
+  assert.equal(new Set(portals.map(tile => tile.wormholeTo)).size,2);
+  const [a,b] = state.players.map(player => state.tiles[player.home]);
+  assert.equal(a.q,-b.q);
+  assert.equal(a.r,-b.r);
+  assert.equal(distance(a,b),6);
+  for (const [index, player] of state.players.entries()) {
+    assert.equal(new Set(player.startCards).size,2);
+    assert.equal(state.units.filter(unit => unit.owner === index && unit.kind === 'rocket').length,2);
+    assert.equal(state.tiles[player.home].owner,index);
+    const home = state.tiles[player.home];
+    const nearby = neighbors(state,home);
+    assert.ok(nearby.some(tile => tile.kind === 'habitat'));
+  }
+});
+
+test('Nur Duelle mit genau zwei Spielern sind freigegeben', () => {
+  for (const count of [1,3,4,5,6]) {
+    assert.throws(() => newCampaign(Array.from({length:count},()=>seats[0]),51), /zu zweit/);
   }
 });
 
@@ -73,7 +101,6 @@ test('Zwei leere Sektoren bilden eine verborgene Wurmlochverbindung', () => {
   const [entrance, exit] = endpoints;
   assert.equal(entrance.wormholeTo,exit.id);
   assert.equal(exit.wormholeTo,entrance.id);
-  assert.equal(distance(entrance,exit),4);
   for (const endpoint of endpoints) {
     assert.equal(endpoint.kind,'void');
     assert.equal(endpoint.revealed,false);
@@ -90,22 +117,26 @@ test('Zwei leere Sektoren bilden eine verborgene Wurmlochverbindung', () => {
   assert.equal(exit.visited,false);
   assert.equal(state.offer.reward,'discovery');
   assert.ok(chooseCard(state,null));
-  assert.ok(beginAction(state,{kind:'fuel'}));
-  assert.equal(beginAction(state,jump),false);
-
-  rocket.used = false;
+  assert.ok(beginAction(state,sellEnergy));
+  assert.equal(rocket.moves,1);
   const energy = state.players[0].balance.energy;
   assert.ok(beginAction(state,jump));
   assert.equal(rocket.at,exit.id);
-  assert.equal(rocket.used,true);
+  assert.equal(rocket.moves,0);
   assert.equal(exit.visited,true);
   assert.equal(state.players[0].balance.energy,energy - 1);
   assert.equal(state.offer.reward,'discovery');
+  assert.ok(chooseCard(state,null));
+  assert.ok(finishPlayerRound(state));
+  assert.ok(!available(state).some(action => 'unit' in action && action.unit === rocket.id));
+  assert.ok(finishPlayerRound(state));
+  assert.equal(rocket.moves,2);
 });
 
 test('Beim Laden werden Wurmlöcher ergänzt, ohne Planeten zu verschieben', () => {
   const state = game();
   const planets = state.tiles.filter(tile => tile.kind !== 'void').map(tile => structuredClone(tile));
+  delete state.mapVersion;
   for (const tile of state.tiles) delete tile.wormholeTo;
   restoreCampaign(state);
   assert.equal(state.tiles.filter(tile => tile.wormholeTo !== undefined).length,2);
@@ -115,12 +146,25 @@ test('Beim Laden werden Wurmlöcher ergänzt, ohne Planeten zu verschieben', () 
   assert.deepEqual(state,restored);
 });
 
+test('Alte Spielstände übernehmen verbrauchte Schiffsaktionen', () => {
+  const state = game();
+  for (const unit of state.units) delete unit.moves;
+  state.units[0].used = true;
+  restoreCampaign(state);
+  assert.equal(state.units[0].moves,0);
+  assert.equal(state.units[1].moves,2);
+  assert.ok(!Object.hasOwn(state.units[0],'used'));
+});
+
 test('Ein Erkundungsflug findet sofort statt und bietet beim ersten Besuch eine Kartenwahl', () => {
   const state = game();
-  const action = available(state).find(action => action.kind === 'fly' && !action.carry);
+  const action = available(state).find(action => action.kind === 'fly' && !action.carry &&
+    state.tiles[action.to].kind === 'habitat');
+  assert.equal(state.tiles[action.to].revealed,false);
   const old = state.players[0].balance.energy;
   assert.ok(beginAction(state,action));
   assert.equal(state.units.find(unit => unit.id === action.unit).at,action.to);
+  assert.equal(state.tiles[action.to].revealed,true);
   assert.equal(state.current,0);
   assert.equal(state.offer.reward,'discovery');
   assert.equal(state.offer.cards.length,2);
@@ -150,15 +194,16 @@ test('Der erste Außenposten belohnt den Bau und eine volle Hand erlaubt einen T
   for (const field of [tile, second]) field.owner = 0;
   const player = state.players[0];
   player.balance.money = 3;
-  player.hand = ['reserve','yard','bastion'];
+  assert.equal(handLimit,5);
+  player.hand = ['reserve','yard','bastion','pact','evacuate'];
   assert.ok(beginAction(state,{kind:'outpost',tile:tile.id}));
   assert.equal(state.offer.reward,'outpost');
   const offered = state.offer.cards[0];
   assert.equal(chooseCard(state,0),false);
   assert.equal(chooseCard(state,0,-1),false);
   assert.ok(chooseCard(state,0,1));
-  assert.deepEqual(player.hand,['reserve','bastion',offered]);
-  assert.ok(beginAction(state,{kind:'fuel'}));
+  assert.deepEqual(player.hand,['reserve','bastion','pact','evacuate',offered]);
+  assert.ok(beginAction(state,sellEnergy));
   assert.ok(beginAction(state,{kind:'outpost',tile:second.id}));
   assert.equal(state.offer,undefined);
 });
@@ -175,8 +220,7 @@ test('Die Schubreserve gibt Energie und kostet keinen Zug', () => {
 });
 
 function endRound(state) {
-  state.turn = state.players.length * 3 - 1;
-  assert.ok(beginAction(state,{kind:'fuel'}));
+  for (let player = 0; player < state.players.length; player++) assert.ok(finishPlayerRound(state));
 }
 
 function worlds(state, owner, count, offset = 0) {
@@ -189,7 +233,11 @@ function worlds(state, owner, count, offset = 0) {
 test('Terraforming kostet Energie und Metall, pausiert unter Blockade und erhöht den Ertrag', () => {
   const state = game();
   const tile = state.tiles.find(tile => tile.kind === 'ore');
+  assert.match(terraformBlocker(state,tile),/Lande zuerst/);
+  tile.owner = 0;
+  assert.match(terraformBlocker(state,tile),/Baue zuerst einen Außenposten/);
   Object.assign(tile,{owner:0,outpost:true,revealed:true});
+  assert.equal(terraformBlocker(state,tile),undefined);
   const player = state.players[0];
   const action = {kind:'terraform',tile:tile.id};
   const {energy,metal} = player.balance;
@@ -199,12 +247,16 @@ test('Terraforming kostet Energie und Metall, pausiert unter Blockade und erhöh
   assert.equal(tile.terraforming,0);
 
   state.units.push({id:99,owner:1,at:tile.id,kind:'ship',used:false,cargo:false});
+  const beforeForecast = structuredClone(state);
+  assert.deepEqual(roundIncomeForecast(state)[0],{energy:2,metal:1,culture:0,money:0});
+  assert.deepEqual(state,beforeForecast);
   endRound(state);
   assert.equal(tile.terraformPending,true);
   assert.equal(tile.terraforming,0);
   assert.equal(player.balance.metal,metal);
   state.units.pop();
 
+  assert.equal(roundIncomeForecast(state)[0].metal,2);
   endRound(state);
   assert.equal(tile.terraforming,1);
   assert.equal(tile.terraformPending,false);
@@ -212,40 +264,79 @@ test('Terraforming kostet Energie und Metall, pausiert unter Blockade und erhöh
 
   state.current = 0;
   assert.ok(beginAction(state,action));
+  assert.equal(roundIncomeForecast(state)[0].metal,2);
   endRound(state);
   assert.equal(tile.terraforming,2);
   assert.equal(player.balance.metal,metal + 3);
   assert.deepEqual(imperialControl(state,0),{held:1,active:1,needsNewWorld:false});
+  assert.equal(roundIncomeForecast(state)[0].metal,3);
   endRound(state);
   assert.equal(player.balance.metal,metal + 6);
 });
 
-test('Wer vier Welten hält, gewinnt frühestens am Rundenende nach der Krönung', () => {
+test('Wer fünf Welten hält, gewinnt frühestens am Rundenende nach der Krönung', () => {
   const state = game();
-  const worldsAtCoronation = worlds(state,0,4);
+  assert.equal(coronationWorlds,4);
+  assert.equal(victoryWorlds,5);
+  const worldsAtCoronation = worlds(state,0,victoryWorlds);
   const colonyEnergy = worldsAtCoronation.filter(tile => tile.kind === 'gas').length * 2;
   const energy = state.players[0].balance.energy;
   state.current = 1;
+  assert.equal(roundIncomeForecast(state)[0].energy,colonyEnergy + 3);
   endRound(state);
   assert.equal(state.winner,null);
   assert.deepEqual(state.imperator,{player:0,since:1});
   assert.equal(state.players[0].balance.energy,energy + colonyEnergy + 3);
+  assert.equal(roundIncomeForecast(state)[0].energy,colonyEnergy);
   endRound(state);
   assert.equal(state.winner,0);
   assert.equal(state.round,2);
+  assert.equal(roundIncomeForecast(state),undefined);
 });
 
-test('Bei gleich vielen terraformierten Welten entscheidet die nächste Zugreihenfolge', () => {
-  const state = newCampaign([...seats,{name:'Vega',pilot:'human'}],51);
-  worlds(state,0,3);
-  worlds(state,1,3,3);
+test('Produktionsgebäude liefern den Planetenbonus und verlieren Ertrag unter Blockade', () => {
+  const state = game();
+  const player = state.players[0];
+  const sites = [state.tiles[player.home], ...['gas','ore','habitat'].map(kind => state.tiles.find(tile => tile.kind === kind))];
+  const [home, gas] = sites;
+  const buildings = ['bank','plant','refinery','university'];
+  Object.assign(player.balance,{metal:8,money:4});
+  for (const tile of sites.slice(1)) Object.assign(tile,{owner:0,revealed:true,visited:true});
+  assert.equal(beginAction(state,{kind:'buildProduction',tile:gas.id,building:'plant'}),false);
+  for (const tile of sites.slice(1)) tile.outpost = true;
+  const base = roundIncomeForecast(state)[0];
+  state.current = 1;
+  assert.ok(finishPlayerRound(state));
+  for (const [index,tile] of sites.entries()) {
+    const action = {kind:'buildProduction',tile:tile.id,building:buildings[index]};
+    assert.ok(beginAction(state,action));
+    assert.deepEqual(tile.production,[buildings[index]]);
+    assert.equal(beginAction(state,action),false);
+  }
+  assert.equal(productionYield(home,'plant'),1);
+  for (const [resource, value] of Object.entries(roundIncomeForecast(state)[0])) {
+    assert.equal(value,base[resource] + 2);
+  }
+  state.units.push({id:99,owner:1,at:gas.id,kind:'ship',moves:1,cargo:false});
+  const forecast = roundIncomeForecast(state)[0];
+  assert.equal(forecast.energy,2);
+  assert.equal(forecast.money,2);
+  const before = {...player.balance};
+  assert.ok(finishPlayerRound(state));
+  for (const [resource, value] of Object.entries(forecast)) assert.equal(player.balance[resource],before[resource] + value);
+});
+
+test('Im Duell bekommt der Spieler mit vier terraformierten Welten den Titel', () => {
+  const state = game();
+  worlds(state,0,coronationWorlds);
+  worlds(state,1,coronationWorlds - 1,coronationWorlds);
   endRound(state);
-  assert.equal(state.imperator.player,1);
+  assert.equal(state.imperator.player,0);
 });
 
 test('Blockaden verhindern den Sieg; nach drei Runden wird eine weitere Welt für die Krönung nötig', () => {
   const state = game();
-  const [tile] = worlds(state,0,4);
+  const [tile] = worlds(state,0,victoryWorlds);
   endRound(state);
   state.units.push({id:99,owner:1,at:tile.id,kind:'ship',used:false,cargo:false});
   for (let round = 2; round <= 4; round++) {
@@ -260,7 +351,7 @@ test('Blockaden verhindern den Sieg; nach drei Runden wird eine weitere Welt fü
   state.units.pop();
   endRound(state);
   assert.equal(state.imperator,null);
-  worlds(state,0,1,4);
+  worlds(state,0,1,victoryWorlds);
   endRound(state);
   assert.equal(state.imperator.player,0);
   assert.equal(state.winner,null);
@@ -268,22 +359,22 @@ test('Blockaden verhindern den Sieg; nach drei Runden wird eine weitere Welt fü
   assert.equal(state.winner,0);
 });
 
-test('Eine freie vierte Welt in der letzten Amtsrunde reicht zum Sieg', () => {
+test('Eine freie fünfte Welt in der letzten Amtsrunde reicht zum Sieg', () => {
   const state = game();
-  worlds(state,0,3);
+  worlds(state,0,coronationWorlds);
   endRound(state);
   endRound(state);
   endRound(state);
-  worlds(state,0,1,3);
+  worlds(state,0,1,coronationWorlds);
   endRound(state);
   assert.equal(state.round,4);
   assert.equal(state.winner,0);
   assert.equal(state.reignTimeouts,0);
 });
 
-test('Ein Bodenangriff braucht freien Orbit und setzt bei nur noch zwei Welten den Imperator sofort ab', () => {
+test('Ein Bodenangriff braucht freien Orbit und setzt bei nur noch drei Welten den Imperator sofort ab', () => {
   const state = game();
-  const [tile] = worlds(state,1,3);
+  const [tile] = worlds(state,1,coronationWorlds);
   state.imperator = {player:1,since:1};
   const rocket = state.units.find(unit => unit.owner === 0);
   Object.assign(rocket,{at:tile.id,cargo:true});
@@ -299,8 +390,8 @@ test('Ein Bodenangriff braucht freien Orbit und setzt bei nur noch zwei Welten d
   assert.equal(state.colonyCaptures,1);
   assert.equal(state.offer.reward,'conquest');
   assert.ok(chooseCard(state,null));
-  assert.ok(beginAction(state,{kind:'fuel'}));
-  const next = worlds(state,1,1,3)[0];
+  assert.ok(beginAction(state,sellEnergy));
+  const next = worlds(state,1,1,coronationWorlds)[0];
   state.players[0].balance.energy = 2;
   Object.assign(rocket,{at:next.id,cargo:true});
   assert.ok(beginAction(state,attack));
@@ -308,14 +399,14 @@ test('Ein Bodenangriff braucht freien Orbit und setzt bei nur noch zwei Welten d
   assert.equal(state.offer,undefined);
 });
 
-test('Heimatwelten sind geschützt; andere Spieler können trotz Krönung gegeneinander kämpfen', () => {
-  const state = newCampaign([...seats,{name:'Vega',pilot:'human'}],51);
+test('Die Heimat des Imperators ist geschützt, seine Kolonien können angegriffen werden', () => {
+  const state = game();
   state.imperator = {player:0,since:1};
   state.current = 1;
-  const [tile] = worlds(state,2,1);
+  const [tile] = worlds(state,0,1);
   const rocket = state.units.find(unit => unit.owner === 1);
   const attack = {kind:'invade',unit:rocket.id};
-  Object.assign(rocket,{at:state.players[2].home,cargo:true});
+  Object.assign(rocket,{at:state.players[0].home,cargo:true});
   assert.equal(beginAction(state,attack),false);
   rocket.at = tile.id;
   assert.ok(beginAction(state,attack));
@@ -346,33 +437,37 @@ test('Der Angriffsbonus des Imperators überwindet eine sonst gleich starke Vert
   state.imperator = {player:0,since:1};
   const [tile] = worlds(state,1,1);
   tile.troops = 2;
+  state.rng = 5; // Würfel 0 und 2
   const rocket = state.units.find(unit => unit.owner === 0);
   Object.assign(rocket,{at:tile.id,cargo:true});
   assert.ok(beginAction(state,{kind:'invade',unit:rocket.id}));
   assert.equal(tile.owner,0);
 });
 
-test('Ein weiteres Kampfschiff überwindet eine Orbitalbastion, die bei Gleichstand hält', () => {
+test('Ein Gleichstand lässt beide Schiffe stehen, der nächste höhere Wurf ermöglicht den Vorstoß', () => {
   const state = game();
   const home = state.tiles[state.players[0].home];
   const target = neighbors(state,home).find(tile => tile.kind !== 'void');
   Object.assign(target,{owner:1,tech:['bastion'],visited:true,revealed:true});
-  const attacker = {id:99,owner:0,at:home.id,kind:'ship',used:false,cargo:false};
+  const attacker = {id:99,owner:0,at:home.id,kind:'ship',moves:1,cargo:false};
   const defender = {...attacker,id:100,owner:1,at:target.id};
   state.units.push(attacker,defender);
   const fly = {kind:'fly',unit:attacker.id,to:target.id,carry:false};
   assert.deepEqual(battleStrength(state,fly),{attack:2,defense:2});
+  state.rng = 0;
   assert.ok(beginAction(state,fly));
   assert.equal(attacker.at,home.id);
   assert.equal(defender.at,target.id);
+  assert.equal(state.lastBattle.tied,true);
 
-  state.units.push({...attacker,id:101,used:false});
-  assert.ok(beginAction(state,{kind:'fuel'}));
-  attacker.used = false;
+  state.units.push({...attacker,id:101,moves:1});
+  assert.ok(beginAction(state,sellEnergy));
+  attacker.moves = 1;
   assert.deepEqual(battleStrength(state,fly),{attack:3,defense:2});
+  state.rng = 5;
   assert.ok(beginAction(state,fly));
   assert.equal(attacker.at,target.id);
-  assert.notEqual(defender.at,target.id);
+  assert.ok(!state.units.includes(defender));
 });
 
 test('Ein Landungsbefehl verändert die Kampfstärke nur mit der passenden Handkarte', () => {
@@ -387,6 +482,7 @@ test('Ein Landungsbefehl verändert die Kampfstärke nur mit der passenden Handk
   assert.equal(beginAction(state,{...attack,order:true}),false);
   state.players[0].hand.push('evacuate');
   assert.deepEqual(battleStrength(state,{...attack,order:true}),{attack:3,defense:2});
+  state.rng = 5;
   assert.ok(beginAction(state,{...attack,order:true}));
   assert.equal(tile.owner,0);
   assert.equal(state.players[0].hand.length,0);
@@ -408,9 +504,139 @@ test('Eine alte, noch nicht ausgeführte Würfelaktion lässt sich nach dem Lade
   assert.ok(beginAction(state,action));
 });
 
+test('Asteroiden liefern genau einmal drei Metall', () => {
+  const state = game();
+  const tile = state.tiles.find(tile => tile.kind === 'asteroid');
+  state.units[0].at = tile.id;
+  const metal = state.players[0].balance.metal;
+  const mine = {kind:'mine',tile:tile.id,unit:state.units[0].id};
+  assert.ok(beginAction(state,mine));
+  assert.equal(state.units[0].moves,1);
+  assert.equal(state.players[0].balance.metal,metal + 3);
+  assert.equal(tile.kind,'void');
+  assert.ok(beginAction(state,sellEnergy));
+  assert.equal(beginAction(state,mine),false);
+});
+
+test('Heimatwerft und Planetenwerft bauen Kampfschiffe, Spezialtruppen können an Bord', () => {
+  const state = game();
+  const player = state.players[0];
+  const home = state.tiles[player.home];
+  const planet = neighbors(state,home).find(tile => tile.kind === 'habitat');
+  Object.assign(planet,{owner:0,outpost:true,visited:true});
+  const buildAtHome = {kind:'ship',tile:home.id};
+  assert.ok(available(state,{showUnaffordableConstruction:true}).some(move =>
+    move.kind === buildAtHome.kind && move.tile === buildAtHome.tile));
+  assert.equal(available(state).some(move => move.kind === buildAtHome.kind && move.tile === buildAtHome.tile),false);
+  assert.equal(beginAction(state,buildAtHome),false);
+  Object.assign(player.balance,{energy:10,metal:10,money:10});
+  assert.ok(available(state).some(move => move.kind === 'ship' && move.tile === home.id));
+  assert.equal(beginAction(state,{kind:'ship',tile:planet.id}),false);
+  assert.ok(beginAction(state,{kind:'shipyard',tile:planet.id}));
+  assert.ok(beginAction(state,sellEnergy));
+  assert.ok(beginAction(state,{kind:'ship',tile:planet.id}));
+  const ship = state.units.find(unit => unit.owner === 0 && unit.kind === 'ship');
+  assert.equal(ship.moves,0);
+  assert.ok(beginAction(state,{kind:'sell',resource:'energy',quantity:1}));
+  assert.ok(beginAction(state,{kind:'troop',tile:home.id,troop:'tank'}));
+  assert.equal(troopCount(home,'tank'),1);
+  endRound(state);
+  assert.equal(ship.moves,1);
+  assert.ok(finishPlayerRound(state));
+  const rocket = state.units.find(unit => unit.owner === 0 && unit.kind === 'rocket');
+  assert.ok(beginAction(state,{kind:'fly',unit:rocket.id,to:planet.id,carry:true,troop:'tank'}));
+  assert.equal(rocket.troop,'tank');
+  assert.equal(troopCount(home,'tank'),0);
+});
+
+test('Technologien werden bezahlt und aus der Hand am passenden Ziel installiert', () => {
+  const state = game();
+  const player = state.players[0];
+  const gas = state.tiles.find(tile => tile.kind === 'gas');
+  const home = state.tiles[player.home];
+  const planet = state.tiles.find(tile => tile.kind === 'ore');
+  Object.assign(gas,{owner:0,revealed:true,visited:true,outpost:true});
+  Object.assign(planet,{owner:0,revealed:true,visited:true,tech:['bastion']});
+  home.tech = ['bastion'];
+  player.hand = ['refinery','refinery'];
+  Object.assign(player.balance,{metal:2,money:1});
+
+  assert.equal(beginAction(state,{kind:'tech',tile:home.id,card:'refinery'}),false);
+  assert.ok(beginAction(state,{kind:'tech',tile:gas.id,card:'refinery'}));
+  assert.deepEqual(gas.tech,['refinery']);
+  assert.deepEqual(player.hand,['refinery']);
+  assert.deepEqual([player.balance.metal,player.balance.money],[0,0]);
+  assert.equal(state.turnsPlayed,1);
+  assert.ok(beginAction(state,sellEnergy));
+  assert.ok(!available(state,{showUnaffordableConstruction:true}).some(action => action.kind === 'tech' && action.tile === gas.id));
+  const energy = player.balance.energy;
+  assert.ok(beginAction(state,{kind:'harvest',tile:gas.id}));
+  assert.equal(player.balance.energy,energy + 4);
+});
+
+test('Orbitalbastionen verteidigen Raumstationen und gehen mit ihnen verloren', () => {
+  const state = game();
+  const tile = state.tiles.find(tile => tile.kind === 'void' && tile.wormholeTo === undefined);
+  Object.assign(tile,{visited:true,revealed:true});
+  state.units[0].at = tile.id;
+  const player = state.players[0];
+  player.hand = ['bastion','refinery','yard'];
+  Object.assign(player.balance,{metal:4,money:3});
+  assert.ok(beginAction(state,{kind:'station',tile:tile.id}));
+  assert.equal(tile.stationOwner,0);
+  assert.ok(beginAction(state,sellEnergy));
+  assert.ok(!available(state,{showUnaffordableConstruction:true}).some(action =>
+    action.kind === 'tech' && action.tile === tile.id && action.card !== 'bastion'));
+  assert.ok(beginAction(state,{kind:'tech',tile:tile.id,card:'bastion'}));
+  assert.deepEqual(tile.tech,['bastion']);
+  assert.deepEqual(player.hand,['refinery','yard']);
+  const neighbor = neighbors(state,tile).find(other => other.kind !== 'home');
+  const rocket = state.units.find(unit => unit.owner === 1);
+  rocket.at = neighbor.id;
+  assert.equal(beginAction(state,{kind:'fly',unit:rocket.id,to:tile.id,carry:false}),false);
+  const ship = {...rocket,id:99,kind:'ship'};
+  state.units.push(ship);
+  state.rng = 5;
+  const attack = {kind:'fly',unit:ship.id,to:tile.id,carry:false};
+  assert.equal(battleStrength(state,attack).defense,2);
+  assert.ok(beginAction(state,attack));
+  assert.equal(tile.stationOwner,undefined);
+  assert.deepEqual(tile.tech,[]);
+  assert.ok(state.discard.includes('bastion'));
+  assert.equal(ship.at,tile.id);
+});
+
+test('Bombardierung entfernt eine Terraforming-Stufe und nutzt die Schiffsaktion', () => {
+  const state = game();
+  const [tile] = worlds(state,1,coronationWorlds);
+  state.imperator = {player:1,since:1};
+  tile.bunker = true;
+  tile.production = ['bank'];
+  const ship = {id:99,owner:0,at:tile.id,kind:'ship',moves:1,cargo:false};
+  state.units.push(ship);
+  const target = {kind:'bombard',unit:ship.id,target:'terraform'};
+  assert.ok(beginAction(state,target));
+  assert.equal(tile.terraforming,terraformRequirement(tile) - 1);
+  assert.equal(state.imperator,null);
+  assert.ok(beginAction(state,sellEnergy));
+  assert.equal(beginAction(state,{...target,target:'bunker'}),false);
+  ship.moves = 1;
+  assert.ok(beginAction(state,{...target,target:'production:bank'}));
+  assert.deepEqual(tile.production,[]);
+});
+
+test('Beide Würfel werden zugeordnet und die drei Truppentypen kontern einander', () => {
+  assert.deepEqual(assignCombatDice(1,3),{attack:3,defense:1,tied:false});
+  assert.deepEqual(assignCombatDice(2,2),{attack:2,defense:2,tied:true});
+  assert.equal(troopAdvantage('infantry','swarm'),true);
+  assert.equal(troopAdvantage('swarm','tank'),true);
+  assert.equal(troopAdvantage('tank','infantry'),true);
+  assert.equal(troopAdvantage('infantry','tank'),false);
+});
+
 test('Bot-Stapel liefern bei gleichem Startwert dieselben Ergebnisse und enden am gesetzten Limit', () => {
-  const a = simulationStats(2);
-  const b = simulationStats(2);
+  const a = simulationStats();
+  const b = simulationStats();
   for (let index = 0; index < 3; index++) {
     simulateOne(a,30973 + index * 19703,40);
     simulateOne(b,30973 + index * 19703,40);
@@ -420,7 +646,7 @@ test('Bot-Stapel liefern bei gleichem Startwert dieselben Ergebnisse und enden a
   assert.equal(a.seats.reduce((total,seat) => total + seat.wins,0),3 - a.draws);
   assert.ok(a.terraformStages > 0);
   assert.ok(a.coronations > 0);
-  const limit = simulationStats(6);
+  const limit = simulationStats();
   assert.equal(simulateOne(limit,3,1).round,2);
   assert.equal(limit.draws,1);
 });

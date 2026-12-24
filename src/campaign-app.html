@@ -1,6 +1,9 @@
 <header class="campaign-nav">
   <div class="brand"><img src="assets/orbita.svg" alt="">ORBITA</div>
   <nav aria-label="Spielmenü">
+    @if (installPrompt()) {
+      <button class="nav-control" type="button" (click)="installApp()" aria-label="Orbita installieren" title="Orbita installieren"><orbita-icon name="download" /><span>Installieren</span></button>
+    }
     <button class="nav-control" (click)="open('rules')" aria-label="Spielregeln"><orbita-icon name="book" /><span>Regeln</span></button>
     <button class="nav-control" (click)="open('simulation')" aria-label="Simulation"><orbita-icon name="target" /><span>Simulation</span></button>
     <button class="outlined" (click)="openSetup()" aria-label="Neues Spiel"><orbita-icon name="plus" /><span>Neues Spiel</span></button>
@@ -8,104 +11,121 @@
 </header>
 
 <main class="campaign">
-  <div class="overview">
-    <div [style.--color]="colors[state().current]">
-      @if (state().winner !== null) {
-        <div class="phase">Spiel beendet</div>
-        <h1>{{ state().players[state().winner!].name }} gewinnt</h1>
-      } @else {
-        <div class="phase">Runde {{ state().round }} · Zug {{ (state().turn % state().players.length) + 1 }} / {{ state().players.length }} · Durchgang {{ 1 + (state().turn - state().turn % state().players.length) / state().players.length }} / 3</div>
-        <h1><em>{{ current().name }}</em> ist am Zug</h1>
-      }
-    </div>
-    <div class="overview-controls">
-      @if (activeHuman()) {
-        <button type="button" class="outlined finish-round" [disabled]="resolving() || actionOpen()" (click)="finishRound()">
-          Für diese Runde fertig
-        </button>
-      }
-      @if (hasBots()) {
-        <button class="outlined" (click)="togglePause()" [attr.aria-pressed]="paused()">
-          {{ paused() ? 'Bots fortsetzen' : 'Bots pausieren' }}
-        </button>
-      }
-      <button type="button" class="outlined log-toggle" aria-label="Logbuch öffnen" title="Logbuch"
-        aria-haspopup="dialog" (click)="open('log')">
-        <orbita-icon name="logbook" />
-      </button>
-    </div>
-  </div>
-
-  <section class="empire-status" aria-label="Imperator und Siegbedingung">
-    @if (empire(); as reign) {
-      <div class="empire-name"><span aria-hidden="true">♛</span><strong [style.color]="reign.color">{{ reign.name }}</strong> · Imperator</div>
-      <div class="empire-progress">
-        <span><b>{{ reign.active }} / {{ victoryWorlds }}</b> terraformierte Welten ohne Blockade</span>
-        @if (state().winner === null) {
-          <span><b>{{ reign.rounds }}</b> {{ reign.rounds === 1 ? 'Runde' : 'Runden' }} bis zum Amtsende</span>
-        }
-      </div>
-      @if (state().winner === null) { <p>+1 Angriffsstärke · +1 Energie je Runde</p> }
-      @if (reign.held > reign.active) { <p>{{ reign.held - reign.active }} unter Blockade · Für den Titel zählen alle {{ reign.held }} Welten.</p> }
-    } @else {
-      <div class="empire-name"><span aria-hidden="true">♛</span><strong>Der Thron ist frei</strong></div>
-      <p><b>{{ control().held }} / {{ coronationWorlds }}</b> terraformierte Welten für die Krönung am Rundenende.</p>
-      @if (control().needsNewWorld) {
-        <p>Nach deiner letzten Amtsfrist brauchst du eine weitere terraformierte Welt.</p>
-      }
-    }
-  </section>
-
-  <section class="crews" aria-label="Spieler und Ressourcen">
-    @for (player of state().players; track $index; let i = $index) {
-      @let crowned = state().imperator?.player === i;
-      <article class="crew" [class.active]="i === state().current" [style.--color]="colors[i]">
-        <div class="crew-heading">
-          <h3 [title]="player.name">
-            @if (crowned) { <span aria-label="Imperator" role="img">♛</span> }
-            <span class="crew-name">{{ player.name }}</span>
-          </h3>
-          <small class="crew-pilot">{{ player.pilot === 'human' ? 'Mensch' : 'Bot' }}</small>
-          <button type="button" class="crew-cards" [attr.aria-label]="'Spielkarten von ' + player.name"
-            [title]="'Spielkarten von ' + player.name" aria-haspopup="dialog" (click)="openCards(i)">
-            <orbita-icon name="cards" />
-          </button>
-        </div>
-        <div class="holdings">
-          @for (resource of resources; track resource) { <orbita-amount [kind]="resource" [value]="player.balance[resource]" /> }
-        </div>
-        @if (player.passed) { <p class="round-done">Runde beendet</p> }
-      </article>
-    }
-  </section>
-
-  <section class="sector-map" aria-label="Erkundungskarte">
+  <section class="sector-map" aria-labelledby="map-title">
     <div [inert]="actionOpen()">
-      <div class="map-head">
-        <h2>Sternenkarte</h2>
+      <div class="map-status">
+        <div class="overview">
+          <div class="turn-status" [style.--color]="colors[state().current]">
+            @if (state().winner !== null) {
+              <h1>{{ state().players[state().winner!].name }} gewinnt</h1>
+              <p>Spiel beendet</p>
+            } @else {
+              <h1><em>{{ current().name }}</em> ist am Zug</h1>
+              <p>
+                <span>Runde {{ state().round }}</span>
+                <span>{{ fleetMoves() }} Flottenzüge frei</span>
+              </p>
+            }
+          </div>
+          <div class="overview-controls">
+            @if (activeHuman()) {
+              <button type="button" class="outlined finish-round" aria-label="Für diese Runde fertig" title="Für diese Runde fertig"
+                [disabled]="resolving() || actionOpen()" (click)="finishRound()">Runde fertig</button>
+            }
+            @if (hasBots()) {
+              <button type="button" class="outlined bot-toggle" (click)="togglePause()" [attr.aria-pressed]="paused()"
+                [attr.aria-label]="paused() ? 'Bots fortsetzen' : 'Bots pausieren'"
+                [title]="paused() ? 'Bots fortsetzen' : 'Bots pausieren'">
+                <orbita-icon [name]="paused() ? 'play' : 'pause'" /><span>Bots</span>
+              </button>
+            }
+            <button type="button" class="outlined log-toggle" aria-label="Logbuch öffnen" title="Logbuch"
+              aria-haspopup="dialog" (click)="open('log')">
+              <orbita-icon name="logbook" />
+            </button>
+          </div>
+        </div>
+        <section class="crews" aria-label="Spieler und Ressourcen">
+          @for (player of state().players; track $index; let i = $index) {
+            <article class="crew" [class.active]="i === state().current" [style.--color]="colors[i]">
+              <div class="crew-identity">
+                @if (state().imperator?.player === i) { <span aria-label="Imperator" role="img">♛</span> }
+                <strong class="crew-name" [title]="player.name">{{ player.name }}</strong>
+                @if (player.passed) {
+                  <small class="round-done" title="Für diese Runde fertig">Fertig</small>
+                } @else {
+                  <small class="crew-pilot">{{ player.pilot === 'human' ? 'Mensch' : 'Bot' }}</small>
+                }
+              </div>
+              <div class="holdings">
+                @for (resource of resources; track resource) {
+                  <orbita-amount [kind]="resource" [value]="player.balance[resource]" [roundIncome]="roundIncome()?.[i]?.[resource]" />
+                }
+              </div>
+              <div class="crew-tools">
+                <button type="button" [attr.aria-label]="'Einheiten von ' + player.name"
+                  [title]="'Einheiten von ' + player.name" aria-haspopup="dialog" (click)="openFleet(i)">
+                  <orbita-icon name="warship" />
+                </button>
+                <button type="button" [attr.aria-label]="'Spielkarten von ' + player.name"
+                  [title]="'Spielkarten von ' + player.name" aria-haspopup="dialog" (click)="openCards(i)">
+                  <orbita-icon name="cards" />
+                </button>
+              </div>
+            </article>
+          }
+        </section>
         <div class="map-tools">
+          @let reign = empire();
+          <details class="empire-status">
+            <summary>
+              <span class="empire-crown" aria-hidden="true">♛</span>
+              {{ reign ? 'Imperator' : 'Thron frei' }}
+              <b>{{ reign ? reign.active : control().held }}/{{ reign ? victoryWorlds : coronationWorlds }}</b>
+            </summary>
+            <div class="empire-details">
+              @if (reign) {
+                <p><strong [style.color]="reign.color">{{ reign.name }}</strong> · Imperator</p>
+                <p><b>{{ reign.active }} / {{ victoryWorlds }}</b> terraformierte Welten ohne Blockade</p>
+                @if (state().winner === null) {
+                  <p><b>{{ reign.rounds }}</b> {{ reign.rounds === 1 ? 'Runde' : 'Runden' }} bis zum Amtsende</p>
+                  <p>+1 Angriffsstärke · +1 Energie je Runde</p>
+                }
+                @if (reign.held > reign.active) { <p>{{ reign.held - reign.active }} unter Blockade · Für den Titel zählen alle {{ reign.held }} Welten.</p> }
+              } @else {
+                <p><b>{{ control().held }} / {{ coronationWorlds }}</b> terraformierte Welten für die Krönung am Rundenende.</p>
+                @if (control().needsNewWorld) {
+                  <p>Nach deiner letzten Amtsfrist brauchst du eine weitere terraformierte Welt.</p>
+                }
+              }
+            </div>
+          </details>
           <button type="button" class="outlined mini" [attr.aria-pressed]="inspectNextTile()"
             (click)="inspectNextTile.set(!inspectNextTile())">Feld ansehen</button>
           <button type="button" class="outlined mini" aria-haspopup="dialog" [disabled]="!activeHuman() || resolving()"
             (click)="openMarket($event)">Markt</button>
         </div>
+        @if (state().lastBattle; as battle) {
+          <p class="battle-report" aria-label="Letzter Kampf"><b>Letzter Kampf</b>
+            <span>Angriff <strong class="battle-die">{{ battle.attack }}</strong></span>
+            <span>Verteidigung <strong class="battle-die">{{ battle.defense }}</strong></span>
+            @if (battle.tied) { <span>Gleichstand</span> } @else { <span>Verluste {{ battle.attackerLosses }} : {{ battle.defenderLosses }}</span> }
+          </p>
+        }
       </div>
-      <div class="unit-legend" aria-label="Einheiten auf der Karte">
-        <span><orbita-icon name="rocket" /> Rakete</span>
-        <span><orbita-icon name="warship" /> Kampfschiff</span>
-        <span><orbita-icon name="troop" /> Bodentrupp</span>
-      </div>
+      <h2 id="map-title" class="sr">Sternenkarte</h2>
       @if (state().winner === null) {
-        <p class="map-caption">
-          @if (inspectNextTile()) { Wähle ein Feld, um seine Aktionen zu sehen. }
-          @else if (!activeHuman() && paused()) { Der Bot wartet. Wähle „Bots fortsetzen“. }
-          @else if (activeHuman() && discoveryFlights().size) {
-            <span class="discover-key" aria-hidden="true"></span> Wähle einen türkis markierten Sektor zum Erkunden.
-          }
-        </p>
+        @if (inspectNextTile()) {
+          <p class="map-caption">Wähle ein Feld, um seine Aktionen zu sehen.</p>
+        } @else if (!activeHuman() && paused()) {
+          <p class="map-caption">Der Bot wartet. Tippe auf „Bots“, um fortzufahren.</p>
+        } @else if (activeHuman() && discoveryFlights().size) {
+          <p class="map-caption"><span class="discover-key" aria-hidden="true"></span> Wähle einen türkis markierten Sektor zum Erkunden.</p>
+        }
       }
-      <div class="hex-board" [style.aspect-ratio]="view().aspect" [style.--hex-width.%]="view().hexWidth">
-        @if (wormholeLink(); as link) {
+      <div class="hex-board" [style.aspect-ratio]="view().aspect" [style.--hex-width.%]="view().hexWidth"
+        [style.max-width.px]="view().maxWidth">
+        @for (link of portalLinks(); track link.id) {
           <span class="wormhole-link" aria-hidden="true" [style.left.%]="link.x" [style.top.%]="link.y"
             [style.width.%]="link.width" [style.--link-angle.deg]="link.angle"></span>
         }
@@ -116,22 +136,24 @@
           @let wormhole = field.revealed && field.wormholeTo !== undefined;
           @let crownedHome = field.home !== null && field.home === state().imperator?.player;
           @let label = mapLabel(field, canDiscover, crownedHome, units.markers);
-          <button type="button" class="hex" [class.fog]="!field.revealed" [class.home]="field.kind === 'home'" [class.owned]="field.owner !== null"
+          @let holder = field.owner ?? field.stationOwner ?? null;
+          <button type="button" class="hex" [class.fog]="!field.revealed" [class.home]="field.kind === 'home'" [class.owned]="holder !== null"
             [class.selected]="field.id === selected()" [class.available]="activeHuman() && destinations().has(field.id)"
             [class.discoverable]="canDiscover" [class.wormhole]="wormhole"
             [style.left.%]="coords.x" [style.top.%]="coords.y"
-            [style.--hex-color]="field.owner === null ? '#486487' : colors[field.owner]"
+            [style.--hex-color]="holder === null ? '#486487' : colors[holder]"
             [attr.aria-label]="label" [title]="label"
             aria-haspopup="dialog" (click)="selectField(field, $event)">
             <span class="hex-interior">
               @if (field.revealed) {
                 @if (field.art >= 0) { <span class="surface" [class]="'art' + field.art"></span> }
+                @if (field.kind === 'asteroid') { <span class="asteroid-mark" aria-hidden="true"><orbita-icon name="asteroid" /></span> }
+                @if (field.stationOwner !== undefined) { <span class="station-mark" aria-hidden="true"><orbita-icon name="station" /></span> }
                 @if (wormhole) {
                   <span class="wormhole-symbol" aria-hidden="true">◎</span>
-                } @else if (mapTypes[field.kind]) {
-                  <span class="world-type" [class.imperial]="crownedHome" aria-hidden="true">
-                    {{ crownedHome ? '♛ ' : '' }}{{ mapTypes[field.kind] }}
-                  </span>
+                }
+                @if (crownedHome) {
+                  <span class="imperial-crown" aria-hidden="true">♛</span>
                 }
                 @if (isColony(field)) {
                   <span class="world-structure" aria-hidden="true"><orbita-icon name="star" /></span>
@@ -157,15 +179,22 @@
       <div class="map-footer">
         <details class="map-legend">
           <summary>Kartenlegende</summary>
+          <div class="unit-legend" aria-label="Einheiten auf der Karte">
+            <span><orbita-icon name="rocket" /> Rakete</span>
+            <span><orbita-icon name="warship" /> Kampfschiff</span>
+            <span><orbita-icon name="troop" /> Bodentrupp</span>
+          </div>
           <ul>
             <li>Die Zahl am Einheitensymbol zeigt die Anzahl. Die Farbe des Symbols zeigt den Besitzer. Weiß steht für Einheiten desselben Typs von mehreren Spielern.</li>
             <li>Die Spielerfarbe am Feldrand zeigt, wer den Planeten kontrolliert. Gold hebt das ausgewählte Feld hervor, Türkis zeigt ein Erkundungsziel.</li>
-            <li>Die Beschriftung über dem Planeten zeigt den Typ. Heimat steht für den Heimatplaneten, Kultur für eine bewohnbare Welt, Erz für einen Erzplaneten und Gas für einen Gasriesen.</li>
+            <li>Den Planetentyp siehst du unter „Feld ansehen“.</li>
             <li><span>♛</span> Heimat des Imperators</li>
             <li><orbita-icon name="outpost" /> Außenposten</li>
+            <li><orbita-icon name="station" /> Raumstation · Sperrt den Sektor für fremde Raketen.</li>
             <li><orbita-icon name="terraform" /> Terraforming läuft</li>
             <li><orbita-icon name="star" /> Vollständig terraformiert</li>
-            <li><span class="wormhole-symbol">◎</span> Wurmloch · Die gestrichelte Linie verbindet beide Eingänge.</li>
+            <li><span class="wormhole-symbol">◎</span> Portal · Gestrichelte Linien zeigen die verbundenen Stationen im Portalnetz.</li>
+            <li><orbita-icon name="asteroid" /> Asteroidenfeld · Einmalig 3 Metall.</li>
           </ul>
         </details>
       </div>
@@ -179,6 +208,8 @@
                 <div class="world-preview-art" aria-hidden="true">
                   @if (world.revealed && world.art >= 0) {
                     <span class="surface" [class]="'art' + world.art"></span>
+                  } @else if (world.stationOwner !== undefined) {
+                    <span class="station-preview"><orbita-icon name="station" /></span>
                   } @else if (wormholeExit(world)) {
                     <span class="wormhole-symbol">◎</span>
                   } @else {
@@ -193,7 +224,7 @@
                     <h2 id="action-title">{{ tileName(world) }}</h2>
                   }
                   @if (wormholeExit(world); as exit) {
-                    <p class="wormhole-note">Verbunden mit Sektor ({{ exit.q }}, {{ exit.r }}).</p>
+                    <p class="wormhole-note">Portalziel: Sektor ({{ exit.q }}, {{ exit.r }}).</p>
                   }
                 </div>
                 @if (!resolving()) {
@@ -228,9 +259,19 @@
               </div>
               <button class="quiet" (click)="pickCard(null)">Ohne Karte weiter</button>
             } @else if (actionPanel() === 'tile') {
+              @if (tile().revealed && (tile().kind === 'home' || terraformRequirement(tile()) > 0)) {
+                <div class="planet-tabs" aria-label="Planetenansicht">
+                  <button type="button" class="outlined mini" [attr.aria-pressed]="!planetView()" (click)="planetView.set(false)">Orbit &amp; Aktionen</button>
+                  <button type="button" class="outlined mini" [attr.aria-pressed]="planetView()" (click)="planetView.set(true)"><orbita-icon name="outpost" /> Planet &amp; Gebäude</button>
+                </div>
+              }
               <div class="panel-top">
                 @if (tile().owner !== null) {
                   <p [style.color]="colors[tile().owner!]">Kontrolle · {{ state().players[tile().owner!].name }}</p>
+                }
+                @if (tile().stationOwner !== undefined) {
+                  <p [style.color]="colors[tile().stationOwner!]">Kontrolle · {{ state().players[tile().stationOwner!].name }}</p>
+                  <p>Die Raumstation sperrt diesen Sektor für fremde Raketen. Greifen Kampfschiffe an, zählt sie als Verteidiger und nimmt den ersten Treffer vor den Schiffen des Besitzers.</p>
                 }
                 @if (tile().revealed ? terraformRequirement(tile()) : 0; as stages) {
                   <p>Terraforming · {{ tile().terraforming }} / {{ stages }} Stufen
@@ -239,6 +280,69 @@
                 }
                 @if (blockaded()) { <p>Orbit blockiert · Kein Ertrag und kein Terraforming-Fortschritt.</p> }
               </div>
+              @if (terraformAction(); as terraform) {
+                <button type="button" class="move-button terraform-action" [disabled]="!!terraform.reason" (click)="take(terraform.action)">
+                  <span>{{ actionName(terraform.action) }}
+                    @if (terraform.reason) { <small class="move-shortfall">{{ terraform.reason }}</small> }
+                  </span>
+                  <span class="move-cost">
+                    <orbita-amount kind="energy" [value]="terraform.energy" />
+                    <orbita-amount kind="metal" [value]="terraform.metal" />
+                  </span>
+                </button>
+              }
+              @if (tile().stationOwner !== undefined && tile().tech.length) {
+                <section class="planet-buildings" aria-label="Installierte Technologien">
+                  <h3>Installierte Technologien</h3>
+                  <ul>
+                    @for (card of tile().tech; track card) { <li><b>{{ cards[card].name }}</b> · {{ cards[card].text }}</li> }
+                  </ul>
+                </section>
+              }
+              @if (planetView()) {
+                <section class="production" aria-label="Produktionsgebäude">
+                  <h3>Produktion</h3>
+                  <div class="production-grid">
+                    @for (option of productionOptions(); track option.action.building) {
+                      <article class="production-tile" [class.built]="option.built">
+                        <strong>{{ option.name }}</strong>
+                        <span class="production-yield">
+                          <orbita-amount [kind]="option.resource" [value]="option.yield" [bonus]="true" /> pro Runde
+                          @if (option.yield > 1) { <small>inkl. Planetenbonus</small> }
+                        </span>
+                        @if (option.built) {
+                          <small>{{ option.note }}</small>
+                        } @else {
+                          <button type="button" class="outlined mini" [disabled]="!option.enabled"
+                            [attr.aria-label]="option.name + ' bauen'" (click)="take(option.action)">
+                            Bauen <orbita-amount kind="metal" [value]="option.metal" /> <orbita-amount kind="money" [value]="option.money" />
+                          </button>
+                          @if (option.note) { <small class="move-shortfall">{{ option.note }}</small> }
+                        }
+                      </article>
+                    }
+                  </div>
+                </section>
+                <section class="planet-buildings" aria-label="Gebäude auf diesem Planeten">
+                  <h3>Infrastruktur</h3>
+                  <ul>
+                    @if (tile().kind === 'home' || tile().shipyard) { <li><b>Werft</b> · Raketen, Kampfschiffe und Truppen</li> }
+                    @if (tile().outpost) { <li><b>Außenposten</b> · Versorgung und Terraforming</li> }
+                    @if (tile().bunker) { <li><b>Bunker</b> · Fängt beim Bodenangriff den ersten Treffer ab</li> }
+                    @for (card of tile().tech; track card) { <li><b>{{ cards[card].name }}</b> · {{ cards[card].text }}</li> }
+                  </ul>
+                  @if (tile().kind !== 'home' && !tile().shipyard && !tile().bunker && !tile().outpost && !tile().tech.length) {
+                    <p>Auf diesem Planeten gibt es noch keine Infrastruktur.</p>
+                  }
+                  @if (troopCount(tile())) {
+                    <p><b>Garnison</b>
+                      @for (kind of troopKinds; track kind) {
+                        @if (troopCount(tile(),kind); as count) { <span class="garrison-count">{{ troopNames[kind] }} {{ count }}</span> }
+                      }
+                    </p>
+                  }
+                </section>
+              }
               @if (tile().revealed && fleet()[tile().id].crews.length) {
                 <section class="sector-forces" aria-label="Einheiten in diesem Sektor">
                   <h3>Einheiten in diesem Sektor</h3>
@@ -263,20 +367,25 @@
                   }
                 </section>
               }
-              @if (activeHuman() && tileMoves().length) {
+              @if (activeHuman() && (shownTileMoves().length || unavailableTileMoves().length)) {
                 <div class="move-list">
-                  @for (action of tileMoves(); track $index) {
+                  @for (action of shownTileMoves(); track $index) {
+                    @let buildCost = cost(action);
+                    @let missing = missingResources(buildCost);
                     <div class="move-row">
-                      <button class="move-button" (click)="take(action)">
+                      <button class="move-button" [disabled]="!!missing" (click)="take(action)">
                         <span>{{ actionName(action) }}
+                          @if (actingUnit(action); as unit) {
+                            <small class="battle-preview">{{ vesselName(unit) }} · {{ unit.moves }}/{{ unitMoves[unit.kind] }} Flottenzüge frei</small>
+                          }
+                          @if (missing) { <small class="move-shortfall">Fehlt · {{ missing }}</small> }
                           @if (battle(action); as strength) {
                             <small class="battle-preview">
-                              {{ strength.attack }} Angriff · {{ strength.defense }} Verteidigung
-                              @if (strength.attack <= strength.defense) { · Verteidigung hält }
+                              Angriff {{ strength.attack }} · Verteidigung {{ strength.defense }} · Kampf mit zwei Würfeln
                             </small>
                           }
                         </span>
-                        @if (cost(action); as buildCost) {
+                        @if (buildCost) {
                           <span class="move-cost">
                             @if (buildCost.energy) { <orbita-amount kind="energy" [value]="buildCost.energy" /> }
                             @if (buildCost.metal) { <orbita-amount kind="metal" [value]="buildCost.metal" /> }
@@ -287,13 +396,20 @@
                         }
                       </button>
                       @if (copyable(action)) {
-                        <button class="copy" (click)="take(action,true)" title="Bonusaktion für 2 Kultur">Kopieren</button>
+                        <button class="copy" (click)="take(action,true)" title="Bonusaktion für 2 Kultur">
+                          Kopieren <orbita-amount kind="culture" [value]="2" />
+                        </button>
                       }
                     </div>
                   }
+                  @for (option of unavailableTileMoves(); track option.name) {
+                    <button type="button" class="move-button" disabled>
+                      <span>{{ option.name }} <small class="move-shortfall">{{ option.reason }}</small></span>
+                    </button>
+                  }
                 </div>
-              } @else if (activeHuman()) {
-                <p class="muted">Für dieses Feld ist gerade keine Aktion möglich.</p>
+              } @else if (activeHuman() && !terraformAction()) {
+                <p class="muted">{{ planetView() ? 'Derzeit kannst du hier nichts bauen oder rekrutieren.' : 'Für dieses Feld ist gerade keine Aktion möglich.' }}</p>
               }
             } @else if (actionPanel() === 'market') {
               <div class="action-heading">
@@ -302,11 +418,12 @@
                   <orbita-icon name="close" />
                 </button>
               </div>
-              <div class="panel-wallet" aria-label="Dein Vorrat">
-                @for (resource of resources; track resource) { <orbita-amount [kind]="resource" [value]="current().balance[resource]" /> }
+              <div class="panel-wallet" [attr.aria-label]="'Vorrat von ' + marketPlayer().name">
+                @for (resource of resources; track resource) { <orbita-amount [kind]="resource" [value]="marketPlayer().balance[resource]" /> }
               </div>
+              @if (!canTrade()) { <p class="muted" role="status">{{ current().name }} ist am Zug. Der Markt bleibt geöffnet.</p> }
               <div>
-                @if (current().hand.includes('pact')) {
+                @if (canTrade() && marketPlayer().hand.includes('pact')) {
                   <label class="pact-label">Handelsabkommen <select [(ngModel)]="pactPartner">
                     <option [ngValue]="-1">Für den nächsten Handel wählen</option>
                     @for (player of state().players; track $index; let i = $index) {
@@ -315,19 +432,29 @@
                   </select></label>
                 }
                 <div class="market">
-                  @for (action of globalMoves(); track $index) {
-                    <div class="move-row">
-                      <button class="move-button" (click)="take(action)">
-                        <span>{{ actionName(action) }}</span>
-                        @if (action.kind === 'buy' || action.kind === 'sell') {
-                          <span class="move-cost">
-                            <orbita-amount kind="money" [bonus]="action.kind === 'sell'"
-                              [value]="action.kind === 'sell' ? action.quantity : -action.quantity * 2" />
-                          </span>
+                  <div class="market-pair market-head"><strong>Kaufen</strong><strong>Verkaufen</strong></div>
+                  @for (row of marketRows(); track row.resource) {
+                    <section class="market-resource" [attr.aria-label]="row.name">
+                      <h3><orbita-icon [name]="row.resource" /> {{ row.name }}</h3>
+                      <div class="market-pair">
+                        @for (offer of row.offers; track offer.action.kind) {
+                          @let buying = offer.action.kind === 'buy';
+                          <div class="market-offer">
+                            <button type="button" class="move-button market-trade" [disabled]="!offer.available"
+                              [attr.aria-label]="offer.label" (click)="take(offer.action)">
+                              <orbita-amount [kind]="buying ? 'money' : row.resource" [value]="buying ? offer.money : offer.goods" />
+                              <orbita-icon name="arrow" />
+                              <orbita-amount [kind]="buying ? row.resource : 'money'" [value]="buying ? offer.goods : offer.money" [bonus]="true" />
+                            </button>
+                            @if (offer.available && copyable(offer.action)) {
+                              <button class="copy" (click)="take(offer.action,true)" [attr.aria-label]="offer.label + ' als Kopie'">
+                                Kopieren <orbita-amount kind="culture" [value]="2" />
+                              </button>
+                            }
+                          </div>
                         }
-                      </button>
-                      @if (copyable(action)) { <button class="copy" (click)="take(action,true)" title="Bonusaktion für 2 Kultur">Kopieren</button> }
-                    </div>
+                      </div>
+                    </section>
                   }
                 </div>
               </div>
@@ -340,7 +467,8 @@
 
 </main>
 
-<dialog #modal [class.card-dialog]="panel() === 'cards'" aria-labelledby="game-modal-title" (close)="dialogOpen.set(false)">
+<dialog #modal [class.card-dialog]="panel() === 'cards'" [class.rules-dialog]="panel() === 'rules'"
+  aria-labelledby="game-modal-title" (close)="dialogOpen.set(false)">
   <button class="icon-button close" (click)="close()" aria-label="Schließen"><orbita-icon name="close" /></button>
   @switch (panel()) {
     @case ('log') {
@@ -350,47 +478,103 @@
       </ul>
     }
     @case ('cards') {
-      <h2 id="game-modal-title">Spielkarten · {{ cardPlayer().name }}</h2>
-      <div class="card-collection" [class.with-hand]="ownHandVisible() && cardPlayer().hand.length > 0">
-        <section>
-          <h3>Startkarten</h3>
-          <div class="card-grid">
-            @for (card of cardPlayer().startCards; track card) {
-              <orbita-playing-card [id]="card" />
-            }
-          </div>
-        </section>
-        @if (ownHandVisible()) {
-          <section>
-            <h3>Handkarten <small>{{ cardPlayer().hand.length }} / {{ handLimit }}</small></h3>
-            <div class="card-grid hand-grid">
-              @for (card of cardPlayer().hand; track $index) {
-                <div class="hand-slot">
-                  <orbita-playing-card [id]="card" />
-                  @if (card === 'reserve') {
-                    <button type="button" class="outlined mini"
-                      [disabled]="!activeHuman() || state().current !== cardSeat() || resolving()"
-                      (click)="useReserve()">Einsetzen</button>
-                  }
-                </div>
+      @if (technologyChoice(); as card) {
+        @let technology = cards[card];
+        <h2 id="game-modal-title" #cardHeading tabindex="-1">{{ technology.name }} installieren</h2>
+        <div class="technology-picker">
+          <orbita-playing-card [id]="card" />
+          <section aria-labelledby="technology-targets-title">
+            <h3 id="technology-targets-title">Ziel wählen</h3>
+            @if (technology.kind === 'tech') { <p>{{ technology.target }} · Kostet einen Zug.</p> }
+            <div class="technology-targets">
+              @for (target of technologyTargets(); track target.tile.id) {
+                <button type="button" class="move-button" [disabled]="!!target.missing" (click)="installTechnology(target.action)">
+                  <orbita-icon [name]="target.tile.stationOwner === undefined ? 'orbit' : 'station'" />
+                  <span>{{ target.label }}
+                    @if (target.missing) { <small class="move-shortfall">Fehlt · {{ target.missing }}</small> }
+                  </span>
+                </button>
               } @empty {
-                <p class="empty-hand">Deine Hand ist leer.</p>
+                <p>Du brauchst ein passendes eigenes Ziel ohne Blockade, auf dem diese Karte noch nicht installiert ist.</p>
+              }
+            </div>
+            <button type="button" class="quiet" (click)="technologyChoice.set(null)">Zurück zu den Handkarten</button>
+          </section>
+        </div>
+      } @else {
+        <h2 id="game-modal-title" #cardHeading tabindex="-1">Spielkarten · {{ cardPlayer().name }}</h2>
+        <div class="card-collection" [class.with-hand]="ownHandVisible() && cardPlayer().hand.length > 0">
+          <section>
+            <h3>Startkarten</h3>
+            <div class="card-grid">
+              @for (card of cardPlayer().startCards; track card) {
+                <orbita-playing-card [id]="card" />
               }
             </div>
           </section>
-        }
-      </div>
+          @if (ownHandVisible()) {
+            <section>
+              <h3>Handkarten <small>{{ cardPlayer().hand.length }} / {{ handLimit }}</small></h3>
+              @if (!canPlayHand() && cardPlayer().hand.length) { <p>Du kannst Karten in deinem eigenen Zug einsetzen.</p> }
+              <div class="card-grid hand-grid">
+                @for (card of cardPlayer().hand; track $index) {
+                  <div class="hand-slot">
+                    <orbita-playing-card [id]="card" />
+                    @if (cards[card].kind === 'tech') {
+                      <button type="button" class="outlined mini" [attr.aria-label]="cards[card].name + ' installieren'"
+                        [disabled]="!canPlayHand()" (click)="technologyChoice.set(card)">Installieren</button>
+                    } @else if (card === 'reserve') {
+                      <button type="button" class="outlined mini" [disabled]="!canPlayHand()" (click)="useReserve()">Einsetzen</button>
+                    }
+                  </div>
+                } @empty {
+                  <p class="empty-hand">Deine Hand ist leer.</p>
+                }
+              </div>
+            </section>
+          }
+        </div>
+      }
+    }
+    @case ('fleet') {
+      @let overview = fleetOverview();
+      <h2 id="game-modal-title">Einheiten · {{ fleetPlayer().name }}</h2>
+      <dl class="fleet-summary" [style.--color]="colors[fleetSeat()]">
+        <div><dt><orbita-icon name="rocket" /> Raketen</dt><dd>{{ overview.rockets }}</dd></div>
+        <div><dt><orbita-icon name="warship" /> Kampfschiffe</dt><dd>{{ overview.warships }}</dd></div>
+        <div><dt><orbita-icon name="troop" /> Bodentrupps</dt><dd>{{ overview.ground }}</dd></div>
+        <div><dt><orbita-icon name="station" /> Raumstationen</dt><dd>{{ overview.stations }}</dd></div>
+      </dl>
+      @if (overview.units.length) {
+        <table class="troop-roster vessel-roster">
+          <caption>Flottenzüge je Schiff</caption>
+          <thead><tr><th scope="col">Schiff</th><th scope="col">Standort</th><th scope="col">Frei</th></tr></thead>
+          <tbody>
+            @for (unit of overview.units; track unit.id) {
+              <tr><th scope="row">{{ vesselName(unit) }}</th><td>{{ tileName(state().tiles[unit.at]) }}</td>
+                <td>{{ unit.moves }} / {{ unitMoves[unit.kind] }}</td></tr>
+            }
+          </tbody>
+        </table>
+      }
+      <table class="troop-roster">
+        <caption>Bodentrupps nach Typ</caption>
+        <thead><tr><th scope="col">Typ</th><th scope="col">Garnison</th><th scope="col">An Bord</th></tr></thead>
+        <tbody>
+          @for (troop of overview.troops; track troop.kind) {
+            <tr><th scope="row">{{ troopNames[troop.kind] }}</th><td>{{ troop.stationed }}</td><td>{{ troop.aboard }}</td></tr>
+          }
+        </tbody>
+      </table>
     }
     @case ('setup') {
       <h2 id="game-modal-title">Neues Spiel</h2>
+      <p>Duell für zwei Spieler. Jeder Platz kann von einem Menschen oder einem Bot gesteuert werden.</p>
       <form class="campaign-form" (ngSubmit)="start()">
         <div class="fields">
-          <label>Spielerzahl <select name="setupCount" [(ngModel)]="setupCount">
-            @for (count of counts; track count) { <option [ngValue]="count">{{ count }}</option> }
-          </select></label>
           <label>Startwert <input type="number" min="0" max="4294967295" name="setupSeed" [(ngModel)]="setupSeed"></label>
         </div>
-        @for (seat of setupSeats.slice(0,setupCount); track $index; let i = $index) {
+        @for (seat of setupSeats; track $index; let i = $index) {
           <div class="fields seat-field" [style.--color]="colors[i]">
             <label>Name <input type="text" [name]="'name' + i" [(ngModel)]="seat.name" maxlength="16"></label>
             <label>Steuerung <select [name]="'pilot'+i" [(ngModel)]="seat.pilot">
@@ -404,12 +588,9 @@
     }
     @case ('simulation') {
       <h2 id="game-modal-title">Balance-Simulation</h2>
-      <p>Bots spielen mit denselben Regeln wie im Spiel. Ein identischer Startwert und dieselben Einstellungen ergeben dieselbe Serie.</p>
+      <p>Zwei Bots treten mit denselben Regeln wie im Spiel gegeneinander an. Ein identischer Startwert und dieselben Einstellungen ergeben dieselbe Serie.</p>
       <form class="campaign-form" (ngSubmit)="startSimulation()">
         <div class="fields">
-          <label>Spielerzahl <select name="simPlayers" [(ngModel)]="simPlayers" [disabled]="running()">
-            @for (count of counts; track count) { <option [ngValue]="count">{{ count }}</option> }
-          </select></label>
           <label>Partien <select name="simGames" [(ngModel)]="simGames" [disabled]="running()">
             @for (count of [12,30,60,120]; track count) { <option [ngValue]="count">{{ count }}</option> }
           </select></label>
@@ -462,21 +643,55 @@
       }
     }
     @case ('rules') {
-      <h2 id="game-modal-title">Spielregeln</h2>
-      <h3>Erkunden und Karten sammeln</h3>
-      <p>Du startest mit zwei Raketen und zwei offenen Startkarten. Ein Planet grenzt an jede Heimatwelt, der zweite liegt zwei Felder entfernt. In der Mitte liegt ein zusätzlicher Gasriese. Alle anderen Planeten sind durch leere Sektoren voneinander getrennt. Flüge kosten eine Energie und Schiffe fliegen höchstens einmal pro Runde. Der erste Besuch eines Sektors, dein erster Außenposten und deine erste Eroberung bringen je eine Kartenwahl. Du kannst bis zu drei Handkarten behalten.</p>
-      <p>Zwei leere Sektoren sind durch ein Wurmloch verbunden. Beim Entdecken erscheinen beide Eingänge auf der Karte. Ein startbereites Schiff am Eingang kann für eine Energie zum anderen Ende fliegen.</p>
-      <h3>Landung und Kampf</h3>
-      <p>Landungen und Bodenangriffe kosten zwei Energie. Angriffe gelingen, wenn ihre Stärke höher als die Verteidigung ist. Im Orbit helfen eigene Kampfschiffe im Ausgangssektor. Am Boden gibt dir ein eigenes Kampfschiff im Zielsektor einen Bonus von einem Stärkepunkt.</p>
-      <p>Für zwei Kultur kannst du einmal pro Runde den letzten Flug oder Handel eines Mitspielers als Bonusaktion kopieren, wenn die Aktion für dich möglich ist.</p>
-      <h3>Wirtschaft und Terraforming</h3>
-      <p>Pro Runde hast du bis zu drei Züge. Mit „Für diese Runde fertig“ überspringst du deine verbleibenden Züge. Deine geschützte Heimat liefert zwei Energie und ein Metall. Bis zu zwei Außenposten liefern je eine Ressource und jede fertig terraformierte Welt liefert zwei ihrer Ressource. Der Markt kauft Ressourcen für je ein Geld und verkauft sie für je zwei.</p>
-      <p>Baue auf einer besiedelten Welt einen Außenposten, um sie zu terraformieren. Bewohnbare Welten brauchen eine Stufe. Erzplaneten und Gasriesen brauchen zwei. Jede Stufe kostet eine Energie und ein Metall und wird am Rundenende fertig. Ein feindliches Kampfschiff im Orbit stoppt den Ertrag und pausiert Terraforming. Bei einer Eroberung bleibt der Fortschritt auf dem Planeten.</p>
-      <h3>Imperator werden</h3>
-      <p>Wer am Rundenende mindestens {{ coronationWorlds }} vollständig terraformierte Welten hält, kann den freien Thron besteigen. Bei Gleichstand entscheidet nach der Anzahl der terraformierten Welten die nächste Zugreihenfolge. Der Imperator erhält eine zusätzliche Energie pro Runde und +1 Angriffsstärke.</p>
-      <h3>Den Thron verteidigen</h3>
-      <p>Innerhalb der nächsten {{ reignRounds }} Runden gewinnt der Imperator am Rundenende mit {{ victoryWorlds }} vollständig terraformierten Welten ohne Blockade. Sinkt sein Besitz auf höchstens zwei terraformierte Welten, verliert er den Titel sofort. Nach Ablauf der Frist kann er erst wieder gekrönt werden, wenn er eine weitere terraformierte Welt hinzugewinnt.</p>
-      <button class="primary full" (click)="close()">Zur Sternenkarte</button>
+      <div class="rules-heading"><h2 id="game-modal-title">Spielregeln</h2></div>
+      <div class="rules-body">
+        <h3>Erkunden und Karten sammeln</h3>
+        <p>Du startest mit zwei Raketen und zwei offenen Startkarten. Zu Beginn sind nur die Heimatwelten sichtbar. Pro Spieler kommen drei besiedelbare Planeten, ein Asteroidenfeld und ein Portal auf die Karte. In der Mitte liegt ein zusätzlicher Gasriese. Eine Rakete im Asteroidenfeld kann einmalig drei Metall abbauen. Danach bleibt ein leerer Sektor.</p>
+        <p>Flüge und Portalsprünge kosten eine Energie. Der erste Besuch eines Sektors, dein erster Außenposten und deine erste Eroberung bringen je eine Kartenwahl. Du kannst bis zu {{ handLimit }} Handkarten behalten.</p>
+        <h3>Landung und Kampf</h3>
+        <p>Landungen und Bodenangriffe kosten zwei Energie. Im Kampf würfelst du zweimal mit den Seiten 0, 0, 1, 1, 2 und 3. Der höhere Wurf gibt die Treffer des Angreifers vor, der niedrigere die des Verteidigers. Beide Seiten erleiden ihre Verluste zugleich. Bei Gleichstand gibt es keinen Treffer. Die Zahl der beteiligten Einheiten und Unterstützungsboni begrenzen die Treffer.</p>
+        <p>Infanterie kontert Drohnenschwärme, Drohnenschwärme kontern Panzer und Panzer kontern Infanterie. Der Vorteil fängt einen Treffer ab. Öffne das Kampfschiff-Symbol neben den Spielkarten eines Spielers, um seine gesamte Flotte und seine Bodentrupps zu sehen.</p>
+        <h3>Ressourcen und Markt</h3>
+        <ul class="resource-guide">
+          <li><orbita-icon name="energy" /><span><b>Energie</b> brauchst du für Flüge, Landungen, Bodenangriffe, Bombardements und Terraforming.</span></li>
+          <li><orbita-icon name="metal" /><span><b>Metall</b> brauchst du für Schiffe, Truppen, Gebäude und Terraforming.</span></li>
+          <li><orbita-icon name="culture" /><span>Für zwei <b>Kultur</b> kannst du einmal pro Runde den letzten Flug oder Handel deines Gegners als Bonusaktion kopieren, wenn dir ein entsprechender Zug zur Verfügung steht.</span></li>
+          <li><orbita-icon name="money" /><span><b>Geld</b> finanziert Schiffe, Rekrutierung, Gebäude und Einkäufe am Markt. Pro Handel kaufst du eine Ressource für zwei Geld oder verkaufst eine für ein Geld.</span></li>
+        </ul>
+        <p>Ein Plus neben dem Vorrat zeigt den erwarteten Ertrag beim Rundenwechsel. Er aktualisiert sich mit dem Spielstand. Deine geschützte Heimat liefert zwei Energie und ein Metall. Bis zu zwei Außenposten liefern je eine Ressource und jede fertig terraformierte Welt liefert zwei ihrer Ressource.</p>
+        <p>Ihr führt abwechselnd je eine Aktion aus. Pro Runde hat jede Rakete {{ unitMoves.rocket }} Flottenzüge und jedes Kampfschiff {{ unitMoves.ship }} Flottenzug. Fliegen, landen, angreifen, Truppen absetzen und Asteroiden abbauen verbrauchen jeweils einen Flottenzug des beteiligten Schiffs. Bauen und Handeln sind eigene Aktionen. Wenn beide „Runde fertig“ gewählt haben, werden die Flottenzüge aufgefüllt.</p>
+        <h3>Schiffe und Gebäude bauen</h3>
+        <ol class="build-steps">
+          <li><b>Vorrat füllen.</b> Baue Erz oder Asteroiden ab oder warte auf Metall von deiner Heimat. Öffne den <b>Markt</b> und verkaufe überschüssige Energie, Kultur oder Metall für Geld.</li>
+          <li><b>Werft auswählen.</b> Tippe auf deine Heimat und öffne <b>Planet &amp; Gebäude</b>. Dort steht schon eine Werft. Auf einer eigenen besiedelten Welt baust du zuerst einen Außenposten und danach eine Werft.</li>
+          <li><b>Bauauftrag wählen.</b> Wähle <b>Kampfschiff bauen</b> oder <b>Rakete bauen</b>. Jeder Bau kostet einen Zug. Neue Schiffe starten ab der nächsten Runde. Pro Spieler sind bis zu vier Raketen und drei Kampfschiffe möglich.</li>
+        </ol>
+        <table class="construction-table">
+          <thead><tr><th scope="col">Bauauftrag</th><th scope="col">Kosten</th><th scope="col">Voraussetzung</th></tr></thead>
+          <tbody>
+            @for (row of constructionGuide; track row.name) {
+              <tr><td>{{ row.name }}</td><td>{{ row.cost.metal }} Metall + {{ row.cost.money }} Geld</td><td>{{ row.location }}</td></tr>
+            }
+          </tbody>
+        </table>
+        <p>Die Technologiekarte <b>Feldwerft</b> erlaubt an einem eigenen Außenposten den Bau von Raketen und Bodentruppen. Ein fremdes Kampfschiff im Orbit blockiert Bau und Rekrutierung auf Kolonien.</p>
+        <p>Ein startbereites Kampfschiff kann im gesicherten feindlichen Orbit für eine Energie ein Gebäude zerstören oder eine Terraforming-Stufe entfernen. Heimatplaneten sind geschützt.</p>
+        <h3>Produktionsgebäude</h3>
+        <p>Öffne <b>Planet &amp; Gebäude</b> auf deiner Heimat oder einem eigenen Außenposten. Du kannst je eine Bank für Geld, ein Kernkraftwerk für Energie, eine Metallraffinerie für Metall und eine Universität für Kultur bauen. Jedes Gebäude liefert pro Runde eine Ressource. Passend zum Planeten gibt es eine weitere Einheit. Die Heimat stärkt die Bank, Gasriesen das Kraftwerk, Erzplaneten die Raffinerie und bewohnbare Welten die Universität. Eine Blockade unterbricht die Produktion.</p>
+        <h3>Technologien installieren</h3>
+        <p>Öffne deine <b>Spielkarten</b>, wähle <b>Installieren</b> unter einer Technologie und wähle ein Ziel. Du zahlst die Kosten auf der Karte und verbrauchst einen Zug. Die Karte bleibt am gewählten Standort und gibt sofort einen Handkartenplatz frei. Du kannst dieselbe Technologie auf verschiedenen Zielen installieren.</p>
+        <p>Eine Gasraffinerie gehört auf einen eigenen Gasriesen, eine Feldwerft auf einen eigenen Außenposten und eine Orbitalbastion auf einen eigenen Planeten oder eine eigene Raumstation. Eine Orbitalbastion verstärkt die Verteidigung im Orbit.</p>
+        <h3>Raumstationen</h3>
+        <p>Fliege mit einem eigenen Schiff in einen leeren Sektor ohne Portal und wähle in den Feldaktionen <b>Raumstation bauen</b>. Die Station sperrt dieses Feld für gegnerische Raketen. Sichere damit einen Korridor zu deinen Kolonien oder zwinge den Gegner zu einem Umweg.</p>
+        <p>Gegnerische Kampfschiffe greifen die Station im Orbitkampf an. Die Station zählt als ein Verteidiger und wird vom ersten Treffer vor den Schiffen ihres Besitzers zerstört. Sobald der Weg frei ist, können fremde Raketen wieder einfliegen.</p>
+        <h3>Terraforming</h3>
+        <p>Baue auf einer besiedelten Welt einen Außenposten, um sie zu terraformieren. Bewohnbare Welten brauchen eine Stufe. Erzplaneten und Gasriesen brauchen zwei. Jede Stufe kostet eine Energie und ein Metall und wird am Rundenende fertig. Ein feindliches Kampfschiff im Orbit stoppt den Ertrag und pausiert Terraforming. Bei einer Eroberung bleibt der Fortschritt auf dem Planeten.</p>
+        <p>Die Terraforming-Aktion steht direkt unter dem Fortschritt im Felddialog. Bei gesperrten Aktionen steht die fehlende Voraussetzung am ausgegrauten Button.</p>
+        <h3>Imperator werden</h3>
+        <p>Wer am Rundenende mindestens {{ coronationWorlds }} vollständig terraformierte Welten hält, kann den freien Thron besteigen. Bei Gleichstand entscheidet nach der Anzahl der terraformierten Welten die nächste Zugreihenfolge. Der Imperator erhält eine zusätzliche Energie pro Runde und +1 Angriffsstärke.</p>
+        <h3>Den Thron verteidigen</h3>
+        <p>Innerhalb der nächsten {{ reignRounds }} Runden gewinnt der Imperator am Rundenende mit {{ victoryWorlds }} vollständig terraformierten Welten ohne Blockade. Sinkt sein Besitz unter {{ coronationWorlds }} terraformierte Welten, verliert er den Titel sofort. Nach Ablauf der Frist kann er erst wieder gekrönt werden, wenn er eine weitere terraformierte Welt hinzugewinnt.</p>
+      </div>
     }
   }
 </dialog>

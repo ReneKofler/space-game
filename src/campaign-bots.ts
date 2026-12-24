@@ -2,7 +2,8 @@ import { cards } from './campaign-data.ts';
 import type { Card, StartCard } from './campaign-data.ts';
 import {
   actionTile, available, battleStrength, beginAction, canCopy, chooseCard, distance, findUnit, handLimit,
-  coronationWorlds, isBlockaded, isColony, newCampaign, playReserve, random, terraformRequirement
+  coronationWorlds, finishPlayerRound, isBlockaded, isColony, newCampaign, playerCount, playReserve,
+  productionBuildings, productionYield, random, terraformRequirement, troopAdvantage, troopCount, troopKinds
 } from './campaign.ts';
 import type { Action, CampaignState, Seat, Strategy, Tile, Unit } from './campaign.ts';
 
@@ -42,7 +43,6 @@ function botScore(state: CampaignState, action: Action, strategy: Strategy, own:
   const ownBlockades = territory.filter(field => isBlockaded(state, field) &&
     (isColony(field) || field.terraformPending));
   switch (action.kind) {
-    case 'fuel': return balance.energy < 2 ? 19 : balance.energy < 4 ? 6 : -8;
     case 'buy': {
       if (action.resource === 'energy') return balance.energy < 2 && balance.money > 6 ? 21 : -3;
       if (action.resource === 'metal') return balance.metal < 3 && balance.money >= 3 + action.quantity * 2 ? 15 + action.quantity : -5;
@@ -56,10 +56,11 @@ function botScore(state: CampaignState, action: Action, strategy: Strategy, own:
     }
     case 'troop': {
       const waiting = own.some(unit => unit.kind === 'rocket' && !unit.cargo && unit.at === tile!.id);
-      const defenders = tile!.troops;
+      const defenders = troopCount(tile!);
       const exposed = state.units.some(unit => unit.owner !== state.current && unit.kind === 'rocket' &&
         unit.cargo && distance(state.tiles[unit.at],tile!) <= 2);
-      return (exposed && defenders < 2 ? 22 : 0) + (waiting && !defenders ? 17 : 1) - defenders * 5;
+      return (exposed && defenders < 2 ? 22 : 0) + (waiting && !defenders ? 17 : 1) - defenders * 5 -
+        2 * troopCount(tile!,action.troop ?? 'infantry');
     }
     case 'ship': return fighters.length ? 4 : (ownBlockades.length ? 41 :
       crown !== undefined && crown !== state.current ? 31 :
@@ -70,6 +71,15 @@ function botScore(state: CampaignState, action: Action, strategy: Strategy, own:
       (tile!.kind === 'habitat' ? 3 : balance.metal < 3 ? 5 : 0) : 5 + interest;
     case 'terraform': return 30 + interest + expansion + (tile!.kind === 'habitat' ? 4 : 0) +
       (colonyCount >= coronationWorlds - 1 ? 4 : 0);
+    case 'mine': return balance.metal < 5 ? 29 : 16;
+    case 'station': return fighters.length && rivals.some(field => distance(field,tile!) <= 2) ? 12 : -7;
+    case 'shipyard': return !fighters.length && rivals.some(field => distance(field,tile!) <= 2) ? 16 : 1;
+    case 'bunker': return isColony(tile!) && rivals.some(field => distance(field,tile!) <= 2) ? 16 : 3;
+    case 'buildProduction': {
+      const resource = productionBuildings[action.building].resource;
+      return 4 + interest + 4 * productionYield(tile!,action.building) + (balance[resource] < 4 ? 5 : 0);
+    }
+    case 'bombard': return action.target === 'terraform' ? 28 + priority(tile!) : 15 + priority(tile!);
     case 'tech': return (action.card === 'yard' ? 10 : 9) + interest;
     case 'harvest':
       if (tile!.kind === 'gas') return balance.energy < 4 ? 21 : balance.energy < 7 ? 14 : 4;
@@ -77,9 +87,14 @@ function botScore(state: CampaignState, action: Action, strategy: Strategy, own:
       return balance.culture < 4 ? 17 : 6;
     case 'unload': {
       const threatened = fleets.some(unit => distance(state.tiles[unit.at], tile!) === 1);
-      return threatened && tile!.kind === 'home' && tile!.troops < 2 ? 13 : -4;
+      return threatened && troopCount(tile!) < 2 ? 13 : -4;
     }
-    case 'invade': return 22 + priority(tile!) + expansion + (strategy === 'aggressive' ? 6 : 0);
+    case 'invade': {
+      const attacker = findUnit(state,action.unit)?.troop ?? 'infantry';
+      const guarded = troopKinds.find(kind => troopCount(tile!,kind));
+      const match = guarded ? Number(troopAdvantage(attacker,guarded)) - Number(troopAdvantage(guarded,attacker)) : 0;
+      return 22 + priority(tile!) + expansion + (strategy === 'aggressive' ? 6 : 0) + match * 7;
+    }
     case 'land': {
       return (tile!.kind === 'ore' && balance.metal < 4 ? 25 :
         tile!.kind === 'habitat' ? 26 :
@@ -110,6 +125,7 @@ function botScore(state: CampaignState, action: Action, strategy: Strategy, own:
           return score - (action.carry && readyTransport ? 12 : 0) - incoming * 5;
         }
       }
+      if (destination.kind === 'asteroid' && visible) return balance.metal < 5 ? 26 - incoming * 10 : 10 - incoming * 10;
       if (!visible || !destination.visited) {
         const expansion = toward(from, destination, balance.metal < 3 ? freeOre : freeHabitat) * 2;
         return 10 + expansion + (crown === state.current ? 5 : 0) +
@@ -126,9 +142,9 @@ function botScore(state: CampaignState, action: Action, strategy: Strategy, own:
       const resourceGoal = (balance.energy < 5 ? targets(state,'gas') : [...freeHabitat, ...freeOre])
         .filter(field => orbitSafe(field) && !own.some(rocket => rocket.at === field.id));
       const frontier = state.tiles.filter(field => !field.visited);
-      const embark = territory.filter(field => field.troops > 0);
+      const embark = territory.filter(field => troopCount(field) > 0);
       return toward(from, destination, resourceGoal.length ? resourceGoal : frontier) * 9 +
-        (destination.owner === state.current && destination.troops > 0 && !readyTransport && rivals.length ? 10 : 0) +
+        (destination.owner === state.current && troopCount(destination) > 0 && !readyTransport && rivals.length ? 10 : 0) +
         (own.length > 2 && !readyTransport ? toward(from, destination, embark) * 6 : 0) - incoming * 6;
     }
   }
@@ -147,12 +163,16 @@ export function botTurn(state: CampaignState, strategy: Strategy) {
     const fighters = troops.filter(unit => unit.kind === 'ship');
     const choices = available(state).map(action => {
       const battle = battleStrength(state, action);
-      const penalty = battle && battle.attack <= battle.defense ? 100 : action.kind === 'invade' && action.order ? 4 : 0;
+      const penalty = battle ? Math.max(0,battle.defense - battle.attack) * 7 + (action.kind === 'invade' && action.order ? 2 : 0) : 0;
       return { action, score: botScore(state, action, strategy, troops, fighters) + random(state) * 3 - penalty };
     }).sort((a,b) => b.score - a.score);
-    const copy = player.balance.culture >= 3 && !player.copied &&
-      choices.find(choice => choice.score >= 19 && canCopy(state,choice.action));
-    const action = copy ? copy.action : choices[0].action;
+    const copy = choices.find(choice => choice.score >= 10 && canCopy(state,choice.action));
+    const choice = copy ?? choices[0];
+    if (!choice || choice.score < 6) {
+      finishPlayerRound(state);
+      return;
+    }
+    const action = choice.action;
     const pact = state.players.findIndex((other, index) => index !== state.current && other.balance.money <= player.balance.money);
     beginAction(state,action,!!copy,pact >= 0 ? pact : undefined);
   }
@@ -177,17 +197,17 @@ export type Simulation = {
   seats: Statistic[]; strategies: Record<Strategy, Statistic>; cards: Partial<Record<StartCard, Statistic>>;
 };
 
-export function simulationStats(players: number): Simulation {
+export function simulationStats(): Simulation {
   return { finished: 0, draws: 0, totalRounds: 0, captures: 0, colonyCaptures: 0, terraformStages: 0,
     coronations: 0, crownedGames: 0, dethronements: 0, reignTimeouts: 0, blockedVictoryGames: 0,
-    seats: Array.from({length:players}, () => ({ games:0,wins:0 })),
+    seats: Array.from({length:playerCount}, () => ({ games:0,wins:0 })),
     strategies: { balanced: {games:0,wins:0}, industry: {games:0,wins:0}, aggressive: {games:0,wins:0} },
     cards: {} };
 }
 
 export function simulateOne(stats: Simulation, seed: number, maxRounds: number, mixed = true) {
   const policies: Strategy[] = ['balanced','industry','aggressive'];
-  // Rotate through all assignments for two seats as well as games with more seats.
+  // Rotate through all ordered pairs of bot strategies.
   const shift = stats.finished % policies.length;
   const direction = Math.floor(stats.finished / policies.length) % 2 === 0 ? 1 : 2;
   const seats: Seat[] = stats.seats.map((_,i) => ({

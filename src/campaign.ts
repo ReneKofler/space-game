@@ -5,26 +5,44 @@ export const strategies = ['balanced', 'industry', 'aggressive'] as const;
 export type Strategy = typeof strategies[number];
 export type Pilot = 'human' | Strategy;
 export type Seat = { name: string; pilot: Pilot };
-export type Unit = { id: number; owner: number; at: number; kind: 'rocket' | 'ship'; used: boolean; cargo: boolean };
+export const troopKinds = ['infantry','tank','swarm'] as const;
+export type TroopKind = typeof troopKinds[number];
+type Specialist = Exclude<TroopKind, 'infantry'>;
+export const troopNames: Record<TroopKind, string> = { infantry:'Infanterie', tank:'Panzer', swarm:'Drohnenschwarm' };
+export const unitMoves = { rocket: 2, ship: 1 } as const;
+export type Unit = { id: number; owner: number; at: number; kind: keyof typeof unitMoves; moves: number; cargo: boolean; troop?: Specialist };
+export const productionBuildings = {
+  bank: { name:'Bank', resource:'money', metal:2, money:1 },
+  plant: { name:'Kernkraftwerk', resource:'energy', metal:2, money:1 },
+  refinery: { name:'Metallraffinerie', resource:'metal', metal:2, money:1 },
+  university: { name:'Universität', resource:'culture', metal:2, money:1 }
+} as const;
+export type ProductionBuilding = keyof typeof productionBuildings;
+export const productionKinds = Object.keys(productionBuildings) as ProductionBuilding[];
 export type Tile = {
   id: number; q: number; r: number; kind: PlanetKind; name: string; art: number;
   revealed: boolean; visited: boolean; owner: number | null; home: number | null;
   troops: number; outpost: boolean; tech: Card[];
   terraforming: number; terraformPending: boolean; wormholeTo?: number;
+  specialists?: Partial<Record<Specialist, number>>; shipyard?: true; bunker?: true; stationOwner?: number;
+  production?: ProductionBuilding[];
 };
 export type Player = Seat & {
   home: number; balance: Balance;
-  startCards: StartCard[]; engineerUsed: boolean; hand: Card[]; techCount: number;
+  startCards: StartCard[]; engineerUsed: boolean; hand: Card[];
   harvested: number[]; copied: boolean; passed?: true; timedOutWorlds?: number[]; conquestRewarded?: boolean;
 };
 
 export type Action =
-  | { kind: 'fly'; unit: number; to: number; carry: boolean; viaWormhole?: true }
+  | { kind: 'fly'; unit: number; to: number; carry: boolean; viaWormhole?: true; troop?: Specialist }
   | { kind: 'land' | 'unload'; unit: number }
   | { kind: 'invade'; unit: number; order?: true }
-  | { kind: 'fuel' }
-  | { kind: 'harvest' | 'outpost' | 'terraform' | 'rocket' | 'ship' | 'troop'; tile: number }
-  | { kind: 'sell' | 'buy'; resource: Exclude<Resource, 'money'>; quantity: number }
+  | { kind: 'harvest' | 'outpost' | 'terraform' | 'rocket' | 'ship' | 'shipyard' | 'bunker' | 'station'; tile: number }
+  | { kind: 'mine'; tile: number; unit: number }
+  | { kind: 'buildProduction'; tile: number; building: ProductionBuilding }
+  | { kind: 'troop'; tile: number; troop?: Specialist }
+  | { kind: 'bombard'; unit: number; target: 'terraform' | 'outpost' | 'shipyard' | 'bunker' | Card | `production:${ProductionBuilding}` }
+  | { kind: 'sell' | 'buy'; resource: Exclude<Resource, 'money'>; quantity: 1 }
   | { kind: 'tech'; tile: number; card: Card };
 
 export const rewardReasons = {
@@ -34,30 +52,33 @@ export const rewardReasons = {
 } as const;
 type Reward = keyof typeof rewardReasons;
 type Offer = { cards: Card[]; action: Action; bonus: boolean; reward: Reward };
-export const handLimit = 3;
+export const handLimit = 5;
+export const playerCount = 2;
 export const reignRounds = 3;
-export const coronationWorlds = 3;
-export const victoryWorlds = 4;
+export const coronationWorlds = 4;
+export const victoryWorlds = 5;
 export type CampaignState = {
   players: Player[]; tiles: Tile[]; units: Unit[]; deck: Card[]; discard: Card[];
-  radius: number; round: number; turn: number; current: number; winner: number | null;
+  mapVersion?: 2 | 3; round: number; turn: number; current: number; winner: number | null;
   imperator: { player: number; since: number } | null;
   rng: number; seed: number; nextId: number; offer?: Offer;
   lastCopy?: { kind: 'fly' | 'sell' | 'buy'; actor: number };
   log: string[]; turnsPlayed: number; captures: number;
   coronations: number; dethronements: number; reignTimeouts: number;
   terraformStages: number; colonyCaptures: number; blockedVictory: boolean;
+  lastBattle?: { attack: number; defense: number; attackerLosses: number; defenderLosses: number; tied: boolean };
 };
 
-const directions = [[1,0],[1,-1],[0,-1],[-1,0],[-1,1],[0,1]];
 const catalog: Record<'gas' | 'ore' | 'habitat', [string, number][]> = {
   gas: [['Aurelia', 2], ['Solara', 4], ['Ilios', 2], ['Nimbus', 4]],
   ore: [['Pyros', 0], ['Vulkan', 5], ['Kharon', 0], ['Ferrum', 5]],
   habitat: [['Verdia', 1], ['Nivora', 3], ['Thalassa', 6], ['Elysia', 1]]
 };
-const prices = {
+export const constructionCosts = {
   outpost: { metal: 1, money: 1 }, rocket: { metal: 2, money: 3 },
-  ship: { metal: 3, money: 3 }, troop: { metal: 1, money: 1 }
+  ship: { metal: 3, money: 3 }, troop: { metal: 1, money: 1 },
+  tank: { metal: 2, money: 1 }, swarm: { metal: 1, money: 2 },
+  shipyard: { metal: 2, money: 2 }, bunker: { metal: 2, money: 1 }, station: { metal: 2, money: 1 }
 };
 const copyKinds = ['fly', 'sell', 'buy'] as const;
 
@@ -84,8 +105,8 @@ export function neighbors(state: CampaignState, tile: Tile): Tile[] {
   return state.tiles.filter(other => distance(tile, other) === 1);
 }
 
-function addUnit(state: CampaignState, owner: number, at: number, kind: Unit['kind'], used = false) {
-  state.units.push({ id: state.nextId++, owner, at, kind, used, cargo: false });
+function addUnit(state: CampaignState, owner: number, at: number, kind: Unit['kind'], moves: number = unitMoves[kind]) {
+  state.units.push({ id: state.nextId++, owner, at, kind, moves, cargo: false });
 }
 
 function placeWormholes(state: CampaignState) {
@@ -106,10 +127,10 @@ function placeWormholes(state: CampaignState) {
 }
 
 export function newCampaign(seats: Seat[], seed: number): CampaignState {
-  if (seats.length < 2 || seats.length > 6) throw new Error('Zwei bis sechs Spieler nötig.');
-  const radius = seats.length < 5 ? 3 : 4;
+  if (seats.length !== playerCount) throw new Error('Orbita wird derzeit zu zweit gespielt.');
+  const radius = 3;
   const state: CampaignState = {
-    players: [], tiles: [], units: [], deck: [], discard: [], radius,
+    players: [], tiles: [], units: [], deck: [], discard: [], mapVersion: 3,
     round: 1, turn: 0, current: 0, winner: null, imperator: null, rng: seed >>> 0, seed: seed >>> 0,
     nextId: 1, log: ['Die Expedition beginnt.'], turnsPlayed: 0, captures: 0,
     coronations: 0, dethronements: 0, reignTimeouts: 0,
@@ -127,34 +148,24 @@ export function newCampaign(seats: Seat[], seed: number): CampaignState {
       });
     }
   }
-  const at = (q: number, r: number) => state.tiles.find(tile => tile.q === q && tile.r === r)!;
-  const placePlanet = (q: number, r: number, kind: keyof typeof catalog, index: number) => {
+  const placePlanet = (tile: Tile, kind: keyof typeof catalog, index: number) => {
     const [name, art] = catalog[kind][index % catalog[kind].length];
-    Object.assign(at(q, r), { kind, name, art, revealed: true });
+    Object.assign(tile, { kind, name, art });
   };
-  placePlanet(0, 0, 'gas', Math.floor(random(state) * catalog.gas.length));
+  const center = state.tiles.find(tile => tile.q === 0 && tile.r === 0)!;
+  placePlanet(center, 'gas', Math.floor(random(state) * catalog.gas.length));
 
   const startingCards = Object.keys(starts) as StartCard[];
   const pairs = shuffled(state,startingCards.flatMap((first,index) =>
     startingCards.slice(index + 1).map(second => [first,second])));
-  const corners = seats.map((_, index) => (Math.floor(index * 6 / seats.length) + 4) % 6);
+  const startsAt = [radius,-radius].map(r => state.tiles.find(tile => tile.q === -r && tile.r === r)!);
   for (const [index, seat] of seats.entries()) {
-    const corner = corners[index];
-    const [q, r] = directions[corner];
-    const homeQ = q * radius, homeR = r * radius;
-    const tile = at(homeQ, homeR);
+    const tile = startsAt[index];
     Object.assign(tile, { kind: 'home', name: seat.name, art: 1, revealed: true, visited: true, owner: index, home: index, troops: 1 });
-    const [inwardQ, inwardR] = directions[(corner + 3) % 6];
-    placePlanet(homeQ + inwardQ, homeR + inwardR, 'habitat', index);
-    // On the smaller board, that edge is too short if the next corner already has a homeworld.
-    const nextCornerOccupied = corners.includes((corner + 1) % 6);
-    const edgeDirection = (corner + (radius === 3 && nextCornerOccupied ? 4 : 2)) % 6;
-    const [edgeQ, edgeR] = directions[edgeDirection];
-    placePlanet(homeQ + 2 * edgeQ, homeR + 2 * edgeR, 'ore', index + 1);
     const startCards = pairs[index];
     const player: Player = {
       ...seat, home: tile.id, balance: { energy: 3, culture: 1, metal: 2, money: 0 },
-      startCards, engineerUsed: false, hand: [], techCount: 0, harvested: [], copied: false
+      startCards, engineerUsed: false, hand: [], harvested: [], copied: false
     };
     for (const card of startCards) {
       const effect = starts[card];
@@ -166,7 +177,24 @@ export function newCampaign(seats: Seat[], seed: number): CampaignState {
     addUnit(state, index, tile.id, 'rocket');
     addUnit(state, index, tile.id, 'rocket');
   }
-  placeWormholes(state);
+  const claimed = new Set<number>();
+  const near = (home: Tile, steps: number) => {
+    const free = shuffled(state,state.tiles.filter(tile => tile.kind === 'void' && !claimed.has(tile.id)));
+    free.sort((a,b) => Math.abs(distance(a,home) - steps) - Math.abs(distance(b,home) - steps));
+    const tile = free[0];
+    claimed.add(tile.id);
+    return tile;
+  };
+  (['habitat','ore','habitat'] as const).forEach((kind, placement) => {
+    startsAt.forEach((home,index) => placePlanet(near(home,placement === 0 ? 1 : 2),kind,index + placement));
+  });
+  startsAt.forEach(home => {
+    const field = near(home,2);
+    field.kind = 'asteroid';
+    field.name = 'Asteroidenfeld';
+  });
+  const portals = startsAt.map(home => near(home,2));
+  portals.forEach((tile,index) => tile.wormholeTo = portals[(index + 1) % portals.length].id);
   return state;
 }
 
@@ -179,9 +207,61 @@ export function isColony(tile: Tile): boolean {
   return required > 0 && tile.terraforming >= required;
 }
 
+export function troopCount(tile: Tile, kind?: TroopKind): number {
+  if (kind === 'infantry') return tile.troops;
+  if (kind) return tile.specialists?.[kind] ?? 0;
+  return tile.troops + (tile.specialists?.tank ?? 0) + (tile.specialists?.swarm ?? 0);
+}
+
+function adjustTroop(tile: Tile, kind: TroopKind, amount: number) {
+  if (kind === 'infantry') tile.troops += amount;
+  else {
+    tile.specialists ??= {};
+    tile.specialists[kind] = troopCount(tile,kind) + amount;
+  }
+}
+
+const beats: Record<TroopKind, TroopKind> = { infantry:'swarm', swarm:'tank', tank:'infantry' };
+
+export function troopAdvantage(attacker: TroopKind, defender: TroopKind): boolean {
+  return beats[attacker] === defender;
+}
+
+function clearCargo(unit: Unit) {
+  unit.cargo = false;
+  delete unit.troop;
+}
+
+const combatDie = [0,0,1,1,2,3];
+
+export function assignCombatDice(first: number, second: number) {
+  return { attack: Math.max(first,second), defense: Math.min(first,second), tied: first === second };
+}
+
+function rollCombat(state: CampaignState) {
+  const die = () => combatDie[Math.floor(random(state) * combatDie.length)];
+  return assignCombatDice(die(),die());
+}
+
+function recordBattle(state: CampaignState, roll: ReturnType<typeof rollCombat>, attackerLosses: number, defenderLosses: number) {
+  state.lastBattle = { ...roll, attackerLosses, defenderLosses };
+  return ' · Würfel ' + roll.attack + ':' + roll.defense +
+    (roll.tied ? ' · Gleichstand' : ' · Verluste ' + attackerLosses + ':' + defenderLosses);
+}
+
 export function isBlockaded(state: CampaignState, tile: Tile): boolean {
   return tile.owner !== null && tile.kind !== 'home' &&
     state.units.some(unit => unit.at === tile.id && unit.kind === 'ship' && unit.owner !== tile.owner);
+}
+
+export function terraformBlocker(state: CampaignState, tile: Tile): string | undefined {
+  if (!terraformRequirement(tile)) return 'Dieses Feld kann nicht terraformiert werden.';
+  if (isColony(tile)) return 'Dieser Planet ist vollständig terraformiert.';
+  if (tile.owner === null) return 'Lande zuerst und baue dann einen Außenposten.';
+  if (tile.owner !== state.current) return 'Erobere den Planeten zuerst.';
+  if (isBlockaded(state,tile)) return 'Der gegnerische Orbit muss zuerst geräumt werden.';
+  if (!tile.outpost) return 'Baue zuerst einen Außenposten unter „Planet & Gebäude“.';
+  if (tile.terraformPending) return 'Eine Stufe läuft bereits und schließt am Rundenende ab.';
 }
 
 function colonies(state: CampaignState, player: number) {
@@ -211,6 +291,7 @@ const landingEnergy = 2;
 
 export function movementCost(action: Action) {
   if (action.kind === 'fly') return flightEnergy;
+  if (action.kind === 'bombard') return 1;
   if (action.kind === 'land' || action.kind === 'invade') return landingEnergy;
   return 0;
 }
@@ -223,18 +304,24 @@ export function battleStrength(state: CampaignState, action: Action) {
   if (action.kind === 'invade') {
     return {
       attack: attackPower(state) + Number(nearbyFleet > 0) + Number(!!action.order),
-      defense: Math.min(2, state.tiles[unit.at].troops)
+      defense: troopCount(state.tiles[unit.at]) + Number(!!state.tiles[unit.at].bunker)
     };
   }
   if (unit.kind !== 'ship') return undefined;
   const defendingFleet = state.units.filter(other => other.kind === 'ship' && other.at === action.to &&
     other.owner !== unit.owner).length;
-  if (!defendingFleet) return undefined;
   const bastion = state.tiles[action.to];
+  const station = Number(bastion.stationOwner !== undefined && bastion.stationOwner !== unit.owner);
+  if (!defendingFleet && !station) return undefined;
   return {
     attack: attackPower(state) + nearbyFleet,
-    defense: defendingFleet + Number(bastion.owner !== null && bastion.owner !== unit.owner && bastion.tech.includes('bastion'))
+    defense: defendingFleet + station + Number(hostileBastion(bastion,unit.owner))
   };
+}
+
+function hostileBastion(tile: Tile, attacker: number) {
+  const owner = tile.stationOwner ?? tile.owner;
+  return owner !== null && owner !== attacker && tile.tech.includes('bastion');
 }
 
 function active(state: CampaignState) { return state.players[state.current]; }
@@ -246,8 +333,9 @@ export function actionTile(state: CampaignState, action: Action): number | undef
   return undefined;
 }
 
-function hasHostileShips(state: CampaignState, tile: number) {
-  return state.units.some(unit => unit.at === tile && unit.kind === 'ship' &&
+export function hasHostileShips(state: CampaignState, tile: number) {
+  const station = state.tiles[tile].stationOwner;
+  return (station !== undefined && station !== state.current) || state.units.some(unit => unit.at === tile && unit.kind === 'ship' &&
     state.current !== unit.owner);
 }
 function controlled(state: CampaignState, tile: Tile) { return tile.owner === state.current; }
@@ -260,17 +348,24 @@ function income(kind: PlanetKind): Exclude<Resource,'money'> | undefined {
   return 'resource' in details ? details.resource : undefined;
 }
 
+export function productionYield(tile: Tile, building: ProductionBuilding) {
+  const specialty = tile.kind === 'home' ? 'money' : income(tile.kind);
+  return specialty === productionBuildings[building].resource ? 2 : 1;
+}
+
 export function price(state: CampaignState, action: Action): { metal: number; money: number; energy?: number } | undefined {
   if (action.kind === 'terraform') return { energy: 1, metal: 1, money: 0 };
+  if (action.kind === 'buildProduction') return productionBuildings[action.building];
   if (action.kind === 'tech') {
     const card = cards[action.card];
     return card.kind === 'tech' ? { metal: card.metal, money: card.money } : undefined;
   }
+  if (action.kind === 'troop' && action.troop) return constructionCosts[action.troop];
   if (action.kind === 'outpost' && active(state).startCards.includes('engineers') && !active(state).engineerUsed) {
-    return { ...prices.outpost, metal: 0 };
+    return { ...constructionCosts.outpost, metal: 0 };
   }
   switch (action.kind) {
-    case 'outpost': case 'rocket': case 'ship': case 'troop': return prices[action.kind];
+    case 'outpost': case 'rocket': case 'ship': case 'troop': case 'shipyard': case 'bunker': case 'station': return constructionCosts[action.kind];
     default: return undefined;
   }
 }
@@ -280,20 +375,27 @@ function affordable(player: Player, cost: { metal: number; money: number; energy
     player.balance.energy >= (cost.energy ?? 0);
 }
 
-export function available(state: CampaignState): Action[] {
-  if (state.winner !== null || state.offer) return [];
+export function marketMoneyChange(action: Extract<Action,{kind:'buy' | 'sell'}>) {
+  return action.kind === 'buy' ? -2 : 1;
+}
+
+export function available(state: CampaignState, { showUnaffordableConstruction = false } = {}): Action[] {
+  if (state.winner !== null || state.offer || active(state).passed) return [];
   const player = active(state);
   const ownUnits = state.units.filter(unit => unit.owner === state.current);
-  const actions: Action[] = [{ kind: 'fuel' }];
+  const technologies = [...new Set(player.hand)].filter(card => cards[card].kind === 'tech');
+  const actions: Action[] = [];
   for (const resource of ['energy','metal','culture'] as const) {
-    for (const quantity of [1,2]) {
-      if (player.balance[resource] >= quantity) actions.push({ kind: 'sell', resource, quantity });
-      if (player.balance.money >= 2 * quantity) actions.push({ kind: 'buy', resource, quantity });
-    }
+    if (player.balance[resource] >= 1) actions.push({ kind:'sell', resource, quantity:1 });
+    const buy = { kind:'buy', resource, quantity:1 } as const;
+    if (player.balance.money >= -marketMoneyChange(buy)) actions.push(buy);
   }
   for (const unit of ownUnits) {
+    if (unit.moves <= 0) continue;
     const tile = state.tiles[unit.at];
-    if (!unit.used && player.balance.energy >= flightEnergy) {
+    const cargoOptions = unit.kind === 'rocket' && !unit.cargo && controlled(state,tile)
+      ? troopKinds.filter(kind => troopCount(tile,kind) > 0) : [];
+    if (player.balance.energy >= flightEnergy) {
       if (unit.kind === 'ship' && tile.kind !== 'home' && hasHostileShips(state, tile.id)) {
         actions.push({ kind: 'fly', unit: unit.id, to: tile.id, carry: false });
       }
@@ -305,14 +407,26 @@ export function available(state: CampaignState): Action[] {
         if (to.kind === 'home' && !controlled(state, to)) continue;
         if (unit.kind === 'rocket' && hasHostileShips(state, to.id)) continue;
         actions.push({ kind: 'fly', unit: unit.id, to: to.id, carry: false });
-        if (unit.kind === 'rocket' && !unit.cargo && controlled(state, tile) && tile.troops) {
-          actions.push({ kind: 'fly', unit: unit.id, to: to.id, carry: true });
+        for (const troop of cargoOptions) {
+          actions.push({ kind: 'fly', unit: unit.id, to: to.id, carry: true, ...(troop === 'infantry' ? {} : { troop }) });
         }
       }
     }
+    if (unit.kind === 'ship' && player.balance.energy >= 1 && tile.kind !== 'home' &&
+        tile.owner !== null && !controlled(state,tile) && !hasHostileShips(state,tile.id)) {
+      if (tile.terraforming > 0 || tile.terraformPending) actions.push({kind:'bombard',unit:unit.id,target:'terraform'});
+      if (tile.outpost) actions.push({kind:'bombard',unit:unit.id,target:'outpost'});
+      if (tile.shipyard) actions.push({kind:'bombard',unit:unit.id,target:'shipyard'});
+      if (tile.bunker) actions.push({kind:'bombard',unit:unit.id,target:'bunker'});
+      for (const card of tile.tech) actions.push({kind:'bombard',unit:unit.id,target:card});
+      for (const building of tile.production ?? []) {
+        actions.push({kind:'bombard',unit:unit.id,target:`production:${building}`});
+      }
+    }
     if (unit.kind !== 'rocket' || hasHostileShips(state, tile.id)) continue;
+    if (tile.kind === 'asteroid') actions.push({kind:'mine',tile:tile.id,unit:unit.id});
     if (unit.cargo && controlled(state, tile)) actions.push({ kind: 'unload', unit: unit.id });
-    if (player.balance.energy < landingEnergy || tile.kind === 'void') continue;
+    if (player.balance.energy < landingEnergy || tile.kind === 'void' || tile.kind === 'asteroid') continue;
     if (tile.owner === null) actions.push({ kind: 'land', unit: unit.id });
     if (tile.kind !== 'home' && tile.owner !== null && unit.cargo && !controlled(state, tile)) {
       actions.push({ kind: 'invade', unit: unit.id });
@@ -322,31 +436,48 @@ export function available(state: CampaignState): Action[] {
   for (const tile of state.tiles) {
     const own = controlled(state, tile);
     const inOrbit = ownUnits.some(unit => unit.at === tile.id && unit.kind === 'rocket');
+    const ownPresence = ownUnits.some(unit => unit.at === tile.id);
     const blocked = tile.kind !== 'home' && hasHostileShips(state, tile.id);
     if (!blocked && !player.harvested.includes(tile.id) && income(tile.kind) &&
         ((own && (tile.outpost || inOrbit)) || (tile.kind === 'gas' && inOrbit))) {
       actions.push({ kind: 'harvest', tile: tile.id });
     }
+    if (!blocked && ownPresence && tile.kind === 'void' && tile.wormholeTo === undefined && tile.stationOwner === undefined) {
+      actions.push({kind:'station',tile:tile.id});
+    }
+    if (!blocked && tile.stationOwner === state.current && technologies.includes('bastion') && !tile.tech.includes('bastion')) {
+      actions.push({kind:'tech',tile:tile.id,card:'bastion'});
+    }
     if (!own || blocked) continue;
     if (tile.kind !== 'home' && !tile.outpost) actions.push({ kind: 'outpost', tile: tile.id });
-    if (tile.outpost && !tile.terraformPending && tile.terraforming < terraformRequirement(tile)) {
+    if (!terraformBlocker(state,tile)) {
       actions.push({ kind: 'terraform', tile: tile.id });
     }
     const home = tile.kind === 'home';
-    const yard = tile.tech.includes('yard');
-    if (home || yard) {
-      if (ownUnits.filter(unit => unit.kind === 'rocket').length < 4) actions.push({ kind: 'rocket', tile: tile.id });
-      if (tile.troops < 3) actions.push({ kind: 'troop', tile: tile.id });
+    if (home || tile.outpost) {
+      for (const building of productionKinds) {
+        if (!tile.production?.includes(building)) actions.push({kind:'buildProduction',tile:tile.id,building});
+      }
     }
-    if (home && ownUnits.filter(unit => unit.kind === 'ship').length < 3) actions.push({ kind: 'ship', tile: tile.id });
-    if (player.techCount >= 2) continue;
-    for (const card of new Set(player.hand)) {
-      if (cards[card].kind !== 'tech' || tile.tech.includes(card)) continue;
+    const yard = tile.tech.includes('yard');
+    if (!home && tile.outpost && !tile.shipyard) actions.push({kind:'shipyard',tile:tile.id});
+    if (!home && tile.outpost && !tile.bunker) actions.push({kind:'bunker',tile:tile.id});
+    if (home || yard || tile.shipyard) {
+      if (ownUnits.filter(unit => unit.kind === 'rocket').length < 4) actions.push({ kind: 'rocket', tile: tile.id });
+      if (troopCount(tile) < 3) {
+        actions.push({ kind: 'troop', tile: tile.id });
+        actions.push({ kind: 'troop', tile: tile.id, troop:'tank' }, { kind: 'troop', tile: tile.id, troop:'swarm' });
+      }
+    }
+    if ((home || tile.shipyard) && ownUnits.filter(unit => unit.kind === 'ship').length < 3) actions.push({ kind: 'ship', tile: tile.id });
+    for (const card of technologies) {
+      if (tile.tech.includes(card)) continue;
       if (card === 'refinery' && tile.kind !== 'gas') continue;
       if (card === 'yard' && (home || !tile.outpost)) continue;
       actions.push({ kind: 'tech', tile: tile.id, card });
     }
   }
+  if (showUnaffordableConstruction) return actions;
   return actions.filter(action => {
     const cost = price(state, action);
     return !cost || affordable(player, cost);
@@ -442,13 +573,16 @@ function harvest(state: CampaignState, tile: Tile, base: number) {
 
 function changeOwner(state: CampaignState, tile: Tile) {
   if (tile.owner !== null) {
-    state.players[tile.owner].techCount -= tile.tech.length;
     state.discard.push(...tile.tech);
     state.captures++;
     if (isColony(tile)) state.colonyCaptures++;
   }
   tile.tech = [];
   tile.owner = state.current;
+  checkImperatorHoldings(state);
+}
+
+function checkImperatorHoldings(state: CampaignState) {
   const title = state.imperator;
   if (title && colonies(state, title.player).length < coronationWorlds) {
     growLog(state, state.players[title.player].name + ' verliert den Imperator-Titel.');
@@ -457,40 +591,93 @@ function changeOwner(state: CampaignState, tile: Tile) {
   }
 }
 
+function orbitCombat(state: CampaignState, ship: Unit, target: Tile, enemies: Unit[]) {
+  const support = state.units.filter(unit => unit.owner === ship.owner && unit.kind === 'ship' &&
+    unit.at === ship.at && unit.id !== ship.id);
+  const station = target.stationOwner !== undefined && target.stationOwner !== ship.owner;
+  const bastion = hostileBastion(target,ship.owner);
+  const roll = rollCombat(state);
+  if (roll.tied) return { advance: false, note: recordBattle(state,roll,0,0) };
+  const attackHits = Math.min(roll.attack,1 + support.length + Math.max(0,attackPower(state) - 2));
+  const defenseHits = Math.min(roll.defense,enemies.length + Number(station) + Number(bastion));
+  const destroyedStation = station && attackHits > 0;
+  if (destroyedStation) {
+    delete target.stationOwner;
+    state.discard.push(...target.tech);
+    target.tech = [];
+  }
+  const defendingLosses = enemies.slice(0,attackHits - Number(destroyedStation));
+  const attackingLosses = [...support,ship].slice(0,defenseHits);
+  const destroyed = new Set([...attackingLosses,...defendingLosses]);
+  state.units = state.units.filter(unit => !destroyed.has(unit));
+  return {
+    advance: !destroyed.has(ship) && defendingLosses.length === enemies.length && (!station || destroyedStation),
+    note: recordBattle(state,roll,attackingLosses.length,defendingLosses.length + Number(destroyedStation)) +
+      (destroyedStation ? ' · Raumstation zerstört' : '')
+  };
+}
+
+function groundCombat(state: CampaignState, unit: Unit, tile: Tile, order: boolean) {
+  const defenders = troopKinds.flatMap(kind => Array<TroopKind>(troopCount(tile,kind)).fill(kind));
+  if (!defenders.length) return { advance: true, note: '' };
+  const roll = rollCombat(state);
+  if (roll.tied) return { advance: false, note: recordBattle(state,roll,0,0) };
+  const attacker = unit.troop ?? 'infantry';
+  const prime = [...troopKinds].sort((a,b) => troopCount(tile,b) - troopCount(tile,a))[0];
+  const escort = state.units.some(other => other.at === tile.id && other.owner === unit.owner && other.kind === 'ship');
+  const allowance = 1 + Number(escort) + Number(order) + Math.max(0,attackPower(state) - 2);
+  const shields = Number(!!tile.bunker) + Number(troopAdvantage(prime,attacker));
+  const attackHits = Math.max(0,Math.min(roll.attack,allowance) - shields);
+  const defenseHits = Math.max(0,Math.min(roll.defense,defenders.length) - Number(troopAdvantage(attacker,prime)));
+  const losses = defenders.slice(0,attackHits);
+  for (const kind of losses) adjustTroop(tile,kind,-1);
+  if (defenseHits) clearCargo(unit);
+  return {
+    advance: unit.cargo && losses.length === defenders.length,
+    note: recordBattle(state,roll,Number(defenseHits > 0),losses.length)
+  };
+}
+
+const bombardTargets = { terraform:'Terraforming', outpost:'Außenposten', shipyard:'Werft', bunker:'Bunker' };
+type BombardTarget = Extract<Action,{kind:'bombard'}>['target'];
+
+function productionTarget(target: BombardTarget) {
+  return target.startsWith('production:') ? target.slice('production:'.length) as ProductionBuilding : undefined;
+}
+
+function bombardName(target: BombardTarget) {
+  const building = productionTarget(target);
+  if (building) return productionBuildings[building].name;
+  return target in bombardTargets ? bombardTargets[target as keyof typeof bombardTargets] : cards[target as Card].name;
+}
+
 function resolve(state: CampaignState, action: Action, bonus: boolean) {
   const player = active(state);
   const tileId = actionTile(state, action);
   const tile = tileId === undefined ? undefined : state.tiles[tileId];
   let message = '';
   let reward: Reward | undefined;
-  const battle = battleStrength(state, action);
   player.balance.energy -= movementCost(action);
-  if (action.kind === 'fuel') {
-    player.balance.energy += 2;
-    message = 'tankt auf · +2 Energie';
-  } else if (action.kind === 'buy' || action.kind === 'sell') {
+  if ('unit' in action) findUnit(state,action.unit)!.moves--;
+  if (action.kind === 'buy' || action.kind === 'sell') {
     const quantity = action.quantity;
     player.balance[action.resource] += action.kind === 'buy' ? quantity : -quantity;
-    player.balance.money += action.kind === 'buy' ? -quantity * 2 : quantity;
+    player.balance.money += marketMoneyChange(action);
     message = (action.kind === 'buy' ? 'kauft ' : 'verkauft ') + quantity + ' ' + resourceNames[action.resource];
   } else if (action.kind === 'fly') {
     const unit = findUnit(state, action.unit)!;
     const origin = state.tiles[unit.at];
     const target = state.tiles[action.to];
-    unit.used = true;
     const enemies = state.units.filter(other => other.at === target.id && other.kind === 'ship' &&
       state.current !== other.owner);
-    if (battle && battle.attack <= battle.defense) {
-      message = 'scheitert im Orbit bei ' + target.name;
+    const battle = unit.kind === 'ship' && hasHostileShips(state,target.id) ? orbitCombat(state,unit,target,enemies) : undefined;
+    if (battle && !battle.advance) {
+      message = 'kommt im Orbit bei ' + target.name + ' nicht durch' + battle.note;
     } else {
-      for (const enemy of enemies) {
-        const retreat = state.tiles.find(field => field.owner === enemy.owner && field.id !== target.id);
-        if (retreat) { enemy.at = retreat.id; enemy.used = true; }
-        else state.units.splice(state.units.indexOf(enemy), 1);
-      }
       if (action.carry) {
-        origin.troops--;
+        adjustTroop(origin,action.troop ?? 'infantry',-1);
         unit.cargo = true;
+        unit.troop = action.troop;
       }
       unit.at = target.id;
       if (!target.visited) reward = 'discovery';
@@ -502,28 +689,32 @@ function resolve(state: CampaignState, action: Action, bonus: boolean) {
         message = action.viaWormhole ? 'springt durch das Wurmloch nach ' + sector :
           (reward ? 'entdeckt ein Wurmloch in ' : 'erreicht das Wurmloch in ') + sector;
       } else {
-        message = (enemies.length ? 'sichert den Orbit von ' : 'erreicht ') + target.name;
+        message = (battle ? 'sichert den Orbit von ' : 'erreicht ') + target.name;
       }
+      if (battle) message += battle.note;
       if (target.kind === 'gas') message += harvest(state, target, 3);
     }
   } else if (action.kind === 'land' || action.kind === 'invade' || action.kind === 'unload') {
     const unit = findUnit(state, action.unit)!;
     const destination = state.tiles[unit.at];
     if (action.kind === 'unload') {
-      unit.cargo = false;
-      destination.troops++;
+      adjustTroop(destination,unit.troop ?? 'infantry',1);
+      clearCargo(unit);
       message = 'verstärkt ' + destination.name;
     } else {
-      if (battle && battle.attack <= battle.defense) {
-        unit.cargo = false;
-        message = 'scheitert bei der Landung auf ' + destination.name;
+      const battle = action.kind === 'invade' ? groundCombat(state,unit,destination,!!action.order) : undefined;
+      if (battle && !battle.advance) {
+        message = 'kommt bei der Landung auf ' + destination.name + ' nicht durch' + battle.note;
       } else {
         const hostile = action.kind === 'invade';
         changeOwner(state, destination);
-        destination.troops = Number(unit.cargo);
-        unit.cargo = false;
+        destination.troops = 0;
+        delete destination.specialists;
+        if (unit.cargo) adjustTroop(destination,unit.troop ?? 'infantry',1);
+        clearCargo(unit);
         const verb = hostile ? 'erobert ' : destination.kind === 'gas' ? 'errichtet eine Gasstation bei ' : 'besiedelt ';
         message = verb + destination.name;
+        if (battle) message += battle.note;
         message += harvest(state, destination, 2);
         if (hostile && !player.conquestRewarded) {
           player.conquestRewarded = true;
@@ -533,6 +724,32 @@ function resolve(state: CampaignState, action: Action, bonus: boolean) {
     }
   } else if (action.kind === 'harvest' && tile) {
     message = 'fördert auf ' + tile.name + harvest(state, tile, tile.kind === 'gas' ? 3 : 2);
+  } else if (action.kind === 'mine' && tile) {
+    player.balance.metal += 3;
+    tile.kind = 'void';
+    tile.name = 'Leerer Sektor';
+    message = 'baut ein Asteroidenfeld ab · +3 Metall';
+  } else if (action.kind === 'bombard' && tile) {
+    if (action.target === 'terraform') {
+      tile.terraforming = Math.max(0,tile.terraforming - 1);
+      tile.terraformPending = false;
+      checkImperatorHoldings(state);
+    } else if (action.target === 'outpost') {
+      tile.outpost = false;
+      tile.terraformPending = false;
+    } else if (action.target === 'shipyard' || action.target === 'bunker') {
+      delete tile[action.target];
+    } else {
+      const building = productionTarget(action.target);
+      if (building) {
+        tile.production = tile.production?.filter(existing => existing !== building);
+      } else {
+        const card = action.target as Card;
+        tile.tech.splice(tile.tech.indexOf(card),1);
+        state.discard.push(card);
+      }
+    }
+    message = 'bombardiert ' + tile.name + ' · ' + bombardName(action.target) + ' getroffen';
   } else if (tile) {
     const cost = price(state, action)!;
     player.balance.metal -= cost.metal;
@@ -549,13 +766,22 @@ function resolve(state: CampaignState, action: Action, bonus: boolean) {
     } else if (action.kind === 'tech') {
       player.hand.splice(player.hand.indexOf(action.card), 1);
       tile.tech.push(action.card);
-      player.techCount++;
-      message = 'baut „' + cards[action.card].name + '“ auf ' + tile.name;
+      const location = tile.stationOwner === undefined ? 'auf ' + tile.name : 'in der Raumstation (' + tile.q + ', ' + tile.r + ')';
+      message = 'installiert „' + cards[action.card].name + '“ ' + location;
+    } else if (action.kind === 'buildProduction') {
+      (tile.production ??= []).push(action.building);
+      message = 'baut „' + productionBuildings[action.building].name + '“ auf ' + tile.name;
     } else if (action.kind === 'troop') {
-      tile.troops++;
-      message = 'stellt eine Bodeneinheit auf ' + tile.name + ' auf';
+      adjustTroop(tile,action.troop ?? 'infantry',1);
+      message = 'rekrutiert ' + troopNames[action.troop ?? 'infantry'] + ' auf ' + tile.name;
+    } else if (action.kind === 'shipyard' || action.kind === 'bunker') {
+      tile[action.kind] = true;
+      message = 'baut ' + (action.kind === 'shipyard' ? 'eine Werft' : 'einen Bunker') + ' auf ' + tile.name;
+    } else if (action.kind === 'station') {
+      tile.stationOwner = state.current;
+      message = 'baut eine Raumstation bei (' + tile.q + ', ' + tile.r + ')';
     } else if (action.kind === 'rocket' || action.kind === 'ship') {
-      addUnit(state, state.current, tile.id, action.kind, true);
+      addUnit(state, state.current, tile.id, action.kind, 0);
       message = 'baut ' + (action.kind === 'ship' ? 'ein Kampfschiff' : 'eine Rakete') + ' auf ' + tile.name;
     }
   }
@@ -615,13 +841,19 @@ function collectPlanetIncome(state: CampaignState) {
     const outposts = worlds.filter(tile => tile.outpost && !isColony(tile)).slice(0, 2);
     for (const tile of outposts) player.balance[income(tile.kind)!]++;
     for (const tile of worlds.filter(isColony)) player.balance[income(tile.kind)!] += 2;
+    for (const tile of state.tiles) {
+      if (tile.owner !== index || !tile.production || isBlockaded(state,tile)) continue;
+      for (const building of tile.production) {
+        player.balance[productionBuildings[building].resource] += productionYield(tile,building);
+      }
+    }
   }
 }
 
 function startRound(state: CampaignState) {
   state.round++;
   state.turn = 0;
-  for (const unit of state.units) unit.used = false;
+  for (const unit of state.units) unit.moves = unitMoves[unit.kind];
   for (const [index, player] of state.players.entries()) {
     delete player.passed;
     player.copied = false;
@@ -632,6 +864,28 @@ function startRound(state: CampaignState) {
   growLog(state, 'Runde ' + state.round + ' beginnt.');
 }
 
+function settleRound(state: CampaignState) {
+  collectPlanetIncome(state);
+  completeTerraforming(state);
+  decideEmpire(state);
+  if (state.winner === null) startRound(state);
+}
+
+export function roundIncomeForecast(state: CampaignState): Balance[] | undefined {
+  if (state.winner !== null) return undefined;
+  const projection = structuredClone(state);
+  settleRound(projection);
+  return state.players.map(({ balance }, index) => {
+    const after = projection.players[index].balance;
+    return {
+      energy: after.energy - balance.energy,
+      metal: after.metal - balance.metal,
+      culture: after.culture - balance.culture,
+      money: after.money - balance.money
+    };
+  });
+}
+
 export function restoreCampaign(state: CampaignState & { pending?: { bonus: boolean } }) {
   if (state.pending?.bonus) {
     active(state).copied = false;
@@ -639,7 +893,12 @@ export function restoreCampaign(state: CampaignState & { pending?: { bonus: bool
   }
   delete state.pending;
   if (state.offer) state.offer.reward ??= 'discovery';
-  placeWormholes(state);
+  if (!state.mapVersion) placeWormholes(state);
+  for (const unit of state.units) {
+    const legacy = unit as Unit & { used?: boolean };
+    if (unit.moves === undefined) unit.moves = legacy.used ? 0 : unitMoves[unit.kind];
+    delete legacy.used;
+  }
   if (typeof state.reignTimeouts === 'number') return state;
   state.imperator = null;
   state.coronations = 0;
@@ -653,7 +912,6 @@ export function restoreCampaign(state: CampaignState & { pending?: { bonus: bool
     tile.terraformPending = false;
     if (tile.home !== null) {
       if (tile.owner !== tile.home) {
-        if (tile.owner !== null) state.players[tile.owner].techCount -= tile.tech.length;
         state.discard.push(...tile.tech);
         tile.tech = [];
         tile.troops = 1;
@@ -693,16 +951,14 @@ export function finishPlayerRound(state: CampaignState): boolean {
 }
 
 function advanceTurn(state: CampaignState) {
+  state.turn++;
+  if (state.players.every((player,index) => player.passed || !isPresent(state,index))) {
+    settleRound(state);
+    if (state.winner === null) state.current = (state.round - 1) % state.players.length;
+    return;
+  }
   do {
-    state.turn++;
-    if (state.turn === state.players.length * 3) {
-      collectPlanetIncome(state);
-      completeTerraforming(state);
-      decideEmpire(state);
-      if (state.winner !== null) return;
-      startRound(state);
-    }
-    state.current = (state.round - 1 + state.turn) % state.players.length;
+    state.current = (state.current + 1) % state.players.length;
   } while (active(state).passed || !isPresent(state, state.current));
 }
 
@@ -711,14 +967,13 @@ export function describeAction(state: CampaignState, action: Action): string {
   const tile = position === undefined ? undefined : state.tiles[position];
   const unit = 'unit' in action ? findUnit(state, action.unit) : undefined;
   switch (action.kind) {
-    case 'fuel': return 'Auftanken · +2 Energie';
     case 'fly': {
       const vessel = unit?.kind === 'ship' ? 'Kampfschiff' : 'Rakete';
-      if (action.viaWormhole) return 'Wurmloch durchqueren · ' + vessel;
+      if (action.viaWormhole) return 'Portal nutzen · ' + vessel;
       if (unit?.at === action.to) return 'Orbit angreifen';
       const origin = state.tiles[unit!.at];
-      return vessel + ' aus ' + (origin.wormholeTo !== undefined ? 'Wurmloch' : origin.name) +
-        (action.carry ? ' mit Bodentrupp' : '');
+      return vessel + ' aus ' + (origin.wormholeTo !== undefined ? 'Portal' : origin.name) +
+        (action.carry ? ' mit ' + troopNames[action.troop ?? 'infantry'] : '');
     }
     case 'land': return tile?.kind === 'gas' ? 'Gasstation errichten' : 'Landen und besiedeln';
     case 'invade': return action.order ? 'Bodenangriff mit Landungsbefehl' :
@@ -726,10 +981,17 @@ export function describeAction(state: CampaignState, action: Action): string {
     case 'unload': return 'Bodeneinheit absetzen';
     case 'harvest': return 'Fördern · ' + resourceNames[income(tile!.kind)!];
     case 'outpost': return 'Außenposten bauen';
-    case 'terraform': return 'Terraforming · Stufe ' + (tile!.terraforming + 1) + ' / ' + terraformRequirement(tile!);
+    case 'shipyard': return 'Werft bauen';
+    case 'bunker': return 'Bunker bauen';
+    case 'buildProduction': return productionBuildings[action.building].name + ' bauen';
+    case 'station': return 'Raumstation bauen';
+    case 'mine': return 'Asteroiden abbauen · +3 Metall';
+    case 'bombard': return 'Bombardieren · ' + bombardName(action.target);
+    case 'terraform': return 'Terraforming · Stufe ' + Math.min(tile!.terraforming + 1,terraformRequirement(tile!)) +
+      ' / ' + terraformRequirement(tile!);
     case 'rocket': return 'Rakete bauen';
     case 'ship': return 'Kampfschiff bauen';
-    case 'troop': return 'Bodeneinheit aufstellen';
+    case 'troop': return troopNames[action.troop ?? 'infantry'] + ' rekrutieren';
     case 'sell': return action.quantity + ' ' + resourceNames[action.resource] + ' verkaufen';
     case 'buy': return action.quantity + ' ' + resourceNames[action.resource] + ' kaufen';
     case 'tech': return cards[action.card].name + ' bauen';

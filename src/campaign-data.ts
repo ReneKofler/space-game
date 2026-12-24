@@ -21,9 +21,9 @@ export const cards = {
   reserve: { name: 'Schubreserve', text: 'Bringt sofort 2 Energie, ohne einen Zug zu kosten.', kind: 'order' },
   pact: { name: 'Handelsabkommen', text: 'Beim Handel erhalten du und ein Mitspieler je 1 Geld.', kind: 'order' },
   evacuate: { name: 'Landungsbefehl', text: '+1 Stärke für einen Bodenangriff. Wähle die Angriffsaktion mit Landungsbefehl.', kind: 'order' },
-  refinery: { name: 'Gasraffinerie', text: '+1 Energie bei der Förderung auf diesem Gasriesen.', kind: 'tech', metal: 2, money: 1 },
-  yard: { name: 'Feldwerft', text: 'Baut auf dieser Welt Erkundungsraketen und Bodeneinheiten.', kind: 'tech', metal: 2, money: 2 },
-  bastion: { name: 'Orbitalbastion', text: '+1 Stärke bei der Verteidigung des Orbits.', kind: 'tech', metal: 2, money: 2 }
+  refinery: { name: 'Gasraffinerie', text: '+1 Energie bei der Förderung auf diesem Gasriesen.', target: 'Eigener Gasriese', kind: 'tech', metal: 2, money: 1 },
+  yard: { name: 'Feldwerft', text: 'Baut auf dieser Welt Erkundungsraketen und Bodeneinheiten.', target: 'Eigener Außenposten außerhalb deiner Heimat', kind: 'tech', metal: 2, money: 2 },
+  bastion: { name: 'Orbitalbastion', text: '+1 Stärke bei der Verteidigung des Orbits.', target: 'Eigener Planet oder eigene Raumstation', kind: 'tech', metal: 2, money: 2 }
 } as const;
 export type Card = keyof typeof cards;
 
@@ -33,6 +33,7 @@ export const planetKinds = {
   gas: { name: 'Gasriese', symbol: '≋', resource: 'energy' },
   ore: { icon: 'metal', name: 'Erzplanet', symbol: '◆', resource: 'metal' },
   habitat: { name: 'Bewohnbare Welt', symbol: '✦', resource: 'culture' },
+  asteroid: { name: 'Asteroidenfeld', symbol: '⬡' },
   void: { name: 'Leerer Sektor', symbol: '·' }
 } as const;
 export type PlanetKind = keyof typeof planetKinds;
