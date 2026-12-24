@@ -6,7 +6,7 @@ import { cards, colors, planetKinds, resourceNames, resources, starts } from './
 import { botTurn, simulateOne, simulationStats, strategyNames } from './campaign-bots';
 import {
   actionTile, available, battleStrength, beginAction, chooseCard, describeAction,
-  constructionCosts, coronationWorlds, distance, finalTerraformCulture, findUnit, finishPlayerRound, handLimit, hasHostileShips, imperialControl, isBlockaded, isColony,
+  constructionCosts, coronationWorlds, finalTerraformCulture, findUnit, finishPlayerRound, flightBlocker, handLimit, hasHostileShips, imperialControl, isBlockaded, isColony,
   marketMoneyChange, movementCost, newCampaign, playerCount, playReserve, price, productionBuildings, productionKinds, productionYield,
   reignRounds, rewardReasons, restoreCampaign, roundIncomeForecast, terraformBlocker, terraformRequirement,
   troopCount, troopKinds, troopNames, unitMoves, victoryWorlds
@@ -217,7 +217,7 @@ export class CampaignApp implements OnDestroy {
   readonly unavailableTileMoves = computed(() => {
     const state = this.state();
     const tile = this.tile();
-    if (!tile.revealed || !this.activeHuman()) return [];
+    if (!this.activeHuman()) return [];
     const options: {name: string; reason: string}[] = [];
     const moves = new Set(this.tileMoves().map(action => action.kind));
     const add = (kind: Action['kind'], name: string, reason?: string) => {
@@ -228,6 +228,10 @@ export class CampaignApp implements OnDestroy {
     const home = tile.kind === 'home';
     const orbit = state.units.filter(unit => unit.at === tile.id);
     const ownFleet = state.units.filter(unit => unit.owner === state.current);
+    if (!this.planetView() && (!home || !ownFleet.some(unit => unit.at === tile.id))) {
+      add('fly','Sektor anfliegen',flightBlocker(state,tile));
+    }
+    if (!tile.revealed) return options;
     const rockets = orbit.filter(unit => unit.owner === state.current && unit.kind === 'rocket');
     const blocked = hasHostileShips(state,tile.id);
     const blockade = blocked ? 'Der Orbit ist durch den Gegner blockiert.' : undefined;
@@ -288,16 +292,6 @@ export class CampaignApp implements OnDestroy {
         : missingEnergy(1)));
     }
 
-    const incoming = ownFleet.filter(unit => {
-      const origin = state.tiles[unit.at];
-      return distance(origin,tile) === 1 || origin.wormholeTo === tile.id;
-    });
-    if (incoming.length) {
-      const usable = blocked ? incoming.filter(unit => unit.kind === 'ship') : incoming;
-      add('fly','Sektor anfliegen',home && !owned ? 'Die gegnerische Heimat ist geschützt.'
-        : !usable.length ? blockade : !usable.some(unit => unit.moves > 0) ? 'Die Schiffe in Reichweite haben keine Flottenzüge mehr.'
-        : missingEnergy(1));
-    }
     return options;
   });
   readonly empire = computed(() => {
@@ -523,8 +517,7 @@ export class CampaignApp implements OnDestroy {
     this.planetView.set(false);
     const flight = this.activeHuman() && !this.inspectNextTile() && this.discoveryFlights().get(field.id);
     this.inspectNextTile.set(false);
-    if (flight) this.take(flight);
-    else this.actionPanel.set('tile');
+    if (!flight || !this.take(flight)) this.actionPanel.set('tile');
     if (this.actionOpen()) this.actionTrigger = event.currentTarget as HTMLElement;
   }
 

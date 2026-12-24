@@ -23,7 +23,7 @@
               <h1><em>{{ current().name }}</em> ist am Zug</h1>
               <p>
                 <span>Runde {{ state().round }}</span>
-                <span>{{ fleetMoves() }} Flottenzüge frei</span>
+                <span title="Ein Flug kostet einen Flottenzug des Schiffs und eine Energie.">{{ fleetMoves() }} Flottenzüge frei</span>
               </p>
             }
           </div>
@@ -121,6 +121,8 @@
           <p class="map-caption">Der Bot wartet. Tippe auf „Bots“, um fortzufahren.</p>
         } @else if (activeHuman() && discoveryFlights().size) {
           <p class="map-caption"><span class="discover-key" aria-hidden="true"></span> Wähle einen türkis markierten Sektor zum Erkunden.</p>
+        } @else if (activeHuman() && fleetMoves() && current().balance.energy < 1) {
+          <p class="map-caption">Für einen Flug brauchst du eine Energie.</p>
         }
       }
       <div class="hex-board" [style.aspect-ratio]="view().aspect" [style.--hex-width.%]="view().hexWidth"
@@ -377,7 +379,9 @@
                     @let missing = missingResources(buildCost);
                     <div class="move-row">
                       <button class="move-button" [disabled]="!!missing" (click)="take(action)">
-                        <span>{{ actionName(action) }}
+                        <span>
+                          @if (!tile().visited && action.kind === 'fly' && action.to === tile().id) { Erkunden · }
+                          {{ actionName(action) }}
                           @if (actingUnit(action); as unit) {
                             <small class="battle-preview">{{ vesselName(unit) }} · {{ unit.moves }}/{{ unitMoves[unit.kind] }} Flottenzüge frei</small>
                           }

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   assignCombatDice, available, battleStrength, beginAction, chooseCard, coronationWorlds, distance,
-  finishPlayerRound, handLimit, imperialControl, neighbors, newCampaign, playReserve, restoreCampaign, roundIncomeForecast,
+  finishPlayerRound, flightBlocker, handLimit, imperialControl, neighbors, newCampaign, playReserve, restoreCampaign, roundIncomeForecast,
   productionYield, terraformBlocker, terraformRequirement, troopAdvantage, troopCount, victoryWorlds
 } from './src/campaign.ts';
 import { botTurn, simulateOne, simulationStats } from './src/campaign-bots.ts';
@@ -167,6 +167,28 @@ test('Alte Spielstände übernehmen verbrauchte Schiffsaktionen', () => {
   assert.equal(state.units[0].moves,0);
   assert.equal(state.units[1].moves,2);
   assert.ok(!Object.hasOwn(state.units[0],'used'));
+});
+
+test('Unbekannte Sektoren zeigen Reichweite, Flottenzüge und Energie als Flugvoraussetzungen', () => {
+  const state = game();
+  const player = state.players[0];
+  const home = state.tiles[player.home];
+  const adjacent = state.tiles.find(tile => tile.q === home.q + 1 && tile.r === home.r - 1);
+  const distant = state.tiles.find(tile => tile.q === 0 && tile.r === 0);
+  const flights = () => available(state).filter(action => action.kind === 'fly' && !action.carry && action.to === adjacent.id);
+  assert.equal(adjacent.revealed,false);
+  assert.equal(flights().length,2);
+  assert.equal(flightBlocker(state,adjacent),undefined);
+  assert.match(flightBlocker(state,distant),/Schiff in einem Nachbarsektor/);
+
+  player.balance.energy = 0;
+  assert.equal(flights().length,0);
+  assert.match(flightBlocker(state,adjacent),/1 Energie/);
+
+  player.balance.energy = 3;
+  for (const unit of state.units.filter(unit => unit.owner === 0)) unit.moves = 0;
+  assert.equal(flights().length,0);
+  assert.match(flightBlocker(state,adjacent),/keine Flottenzüge/);
 });
 
 test('Ein Erkundungsflug findet sofort statt und bietet beim ersten Besuch eine Kartenwahl', () => {

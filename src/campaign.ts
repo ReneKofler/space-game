@@ -338,6 +338,23 @@ export function hasHostileShips(state: CampaignState, tile: number) {
   return (station !== undefined && station !== state.current) || state.units.some(unit => unit.at === tile && unit.kind === 'ship' &&
     state.current !== unit.owner);
 }
+
+export function flightBlocker(state: CampaignState, target: Tile): string | undefined {
+  const blocked = hasHostileShips(state,target.id);
+  const inRange = state.units.filter(unit => {
+    if (unit.owner !== state.current) return false;
+    const origin = state.tiles[unit.at];
+    return distance(origin,target) === 1 || origin.wormholeTo === target.id ||
+      (unit.at === target.id && unit.kind === 'ship' && target.kind !== 'home' && blocked);
+  });
+  if (!inRange.length) return 'Du brauchst ein eigenes Schiff in einem Nachbarsektor oder am verbundenen Portal.';
+  if (target.kind === 'home' && target.owner !== state.current) return 'Die gegnerische Heimat ist geschützt.';
+  const canEnter = blocked ? inRange.filter(unit => unit.kind === 'ship') : inRange;
+  if (!canEnter.length) return 'Der Anflug ist blockiert.';
+  if (!canEnter.some(unit => unit.moves > 0)) return 'Die Schiffe in Reichweite haben keine Flottenzüge mehr.';
+  const missing = flightEnergy - active(state).balance.energy;
+  if (missing > 0) return 'Fehlt · ' + missing + ' Energie für den Flug.';
+}
 function controlled(state: CampaignState, tile: Tile) { return tile.owner === state.current; }
 function growLog(state: CampaignState, message: string) {
   state.log.unshift(message);
