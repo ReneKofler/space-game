@@ -1,4 +1,4 @@
-import { cards, starts, planetKinds, resourceNames } from './campaign-data.ts';
+import { cards, starts, planetKinds, resourceNames, resources } from './campaign-data.ts';
 import type { Balance, Card, PlanetKind, Resource, StartCard } from './campaign-data.ts';
 
 export const strategies = ['balanced', 'industry', 'aggressive'] as const;
@@ -12,10 +12,10 @@ export const troopNames: Record<TroopKind, string> = { infantry:'Infanterie', ta
 export const unitMoves = { rocket: 2, ship: 1 } as const;
 export type Unit = { id: number; owner: number; at: number; kind: keyof typeof unitMoves; moves: number; cargo: boolean; troop?: Specialist };
 export const productionBuildings = {
-  bank: { name:'Bank', resource:'money', metal:2, money:1 },
-  plant: { name:'Kernkraftwerk', resource:'energy', metal:2, money:1 },
-  refinery: { name:'Metallraffinerie', resource:'metal', metal:2, money:1 },
-  university: { name:'Universität', resource:'culture', metal:2, money:1 }
+  bank: { name:'Bank', resource:'money', metal:2, money:1, culture:1 },
+  plant: { name:'Kernkraftwerk', resource:'energy', metal:2, money:1, culture:1 },
+  refinery: { name:'Metallraffinerie', resource:'metal', metal:2, money:1, culture:1 },
+  university: { name:'Universität', resource:'culture', metal:2, money:1, culture:1 }
 } as const;
 export type ProductionBuilding = keyof typeof productionBuildings;
 export const productionKinds = Object.keys(productionBuildings) as ProductionBuilding[];
@@ -30,7 +30,7 @@ export type Tile = {
 export type Player = Seat & {
   home: number; balance: Balance;
   startCards: StartCard[]; engineerUsed: boolean; hand: Card[];
-  harvested: number[]; copied: boolean; passed?: true; timedOutWorlds?: number[]; conquestRewarded?: boolean;
+  harvested: number[]; passed?: true; timedOutWorlds?: number[]; conquestRewarded?: boolean;
 };
 
 export type Action =
@@ -51,7 +51,8 @@ export const rewardReasons = {
   conquest: 'Deine erste Eroberung'
 } as const;
 type Reward = keyof typeof rewardReasons;
-type Offer = { cards: Card[]; action: Action; bonus: boolean; reward: Reward };
+type Offer = { cards: Card[]; action: Action; reward: Reward; bonus?: boolean };
+export type ActionCost = Pick<Balance,'metal' | 'money'> & Partial<Pick<Balance,'energy' | 'culture'>>;
 export const handLimit = 5;
 export const playerCount = 2;
 export const reignRounds = 3;
@@ -62,7 +63,6 @@ export type CampaignState = {
   mapVersion?: 2 | 3; round: number; turn: number; current: number; winner: number | null;
   imperator: { player: number; since: number } | null;
   rng: number; seed: number; nextId: number; offer?: Offer;
-  lastCopy?: { kind: 'fly' | 'sell' | 'buy'; actor: number };
   log: string[]; turnsPlayed: number; captures: number;
   coronations: number; dethronements: number; reignTimeouts: number;
   terraformStages: number; colonyCaptures: number; blockedVictory: boolean;
@@ -75,12 +75,12 @@ const catalog: Record<'gas' | 'ore' | 'habitat', [string, number][]> = {
   habitat: [['Verdia', 1], ['Nivora', 3], ['Thalassa', 6], ['Elysia', 1]]
 };
 export const constructionCosts = {
-  outpost: { metal: 1, money: 1 }, rocket: { metal: 2, money: 3 },
+  outpost: { metal: 1, money: 1, culture: 1 }, rocket: { metal: 2, money: 3 },
   ship: { metal: 3, money: 3 }, troop: { metal: 1, money: 1 },
   tank: { metal: 2, money: 1 }, swarm: { metal: 1, money: 2 },
-  shipyard: { metal: 2, money: 2 }, bunker: { metal: 2, money: 1 }, station: { metal: 2, money: 1 }
+  shipyard: { metal: 2, money: 2, culture: 1 }, bunker: { metal: 2, money: 1, culture: 1 }, station: { metal: 2, money: 1 }
 };
-const copyKinds = ['fly', 'sell', 'buy'] as const;
+export const finalTerraformCulture = 2;
 
 export function random(state: CampaignState): number {
   state.rng = (Math.imul(state.rng, 1664525) + 1013904223) >>> 0;
@@ -165,7 +165,7 @@ export function newCampaign(seats: Seat[], seed: number): CampaignState {
     const startCards = pairs[index];
     const player: Player = {
       ...seat, home: tile.id, balance: { energy: 3, culture: 1, metal: 2, money: 0 },
-      startCards, engineerUsed: false, hand: [], harvested: [], copied: false
+      startCards, engineerUsed: false, hand: [], harvested: []
     };
     for (const card of startCards) {
       const effect = starts[card];
@@ -353,8 +353,12 @@ export function productionYield(tile: Tile, building: ProductionBuilding) {
   return specialty === productionBuildings[building].resource ? 2 : 1;
 }
 
-export function price(state: CampaignState, action: Action): { metal: number; money: number; energy?: number } | undefined {
-  if (action.kind === 'terraform') return { energy: 1, metal: 1, money: 0 };
+export function price(state: CampaignState, action: Action): ActionCost | undefined {
+  if (action.kind === 'terraform') {
+    const tile = state.tiles[action.tile];
+    const finalStage = tile.terraforming + 1 >= terraformRequirement(tile);
+    return {energy:1,metal:1,money:0,...(finalStage ? {culture:finalTerraformCulture} : {})};
+  }
   if (action.kind === 'buildProduction') return productionBuildings[action.building];
   if (action.kind === 'tech') {
     const card = cards[action.card];
@@ -370,9 +374,8 @@ export function price(state: CampaignState, action: Action): { metal: number; mo
   }
 }
 
-function affordable(player: Player, cost: { metal: number; money: number; energy?: number }) {
-  return player.balance.metal >= cost.metal && player.balance.money >= cost.money &&
-    player.balance.energy >= (cost.energy ?? 0);
+function affordable(player: Player, cost: ActionCost) {
+  return resources.every(resource => player.balance[resource] >= (cost[resource] ?? 0));
 }
 
 export function marketMoneyChange(action: Extract<Action,{kind:'buy' | 'sell'}>) {
@@ -484,12 +487,6 @@ export function available(state: CampaignState, { showUnaffordableConstruction =
   });
 }
 
-export function canCopy(state: CampaignState, action: Action): boolean {
-  const source = state.lastCopy;
-  return !!source && !active(state).copied && active(state).balance.culture >= 2 &&
-    source.actor !== state.current && action.kind === source.kind;
-}
-
 function sameAction(one: Action, other: Action) {
   const entries = Object.entries(one);
   const otherEntries = Object.entries(other);
@@ -497,15 +494,11 @@ function sameAction(one: Action, other: Action) {
     otherEntries.some(([otherKey, otherValue]) => otherKey === key && otherValue === value));
 }
 
-export function beginAction(state: CampaignState, action: Action, bonus = false, pactWith?: number): boolean {
-  if (!available(state).some(option => sameAction(option, action)) || (bonus && !canCopy(state, action))) return false;
-  if (bonus) {
-    active(state).copied = true;
-    active(state).balance.culture -= 2;
-  }
+export function beginAction(state: CampaignState, action: Action, pactWith?: number): boolean {
+  if (!available(state).some(option => sameAction(option, action))) return false;
   if ((action.kind === 'buy' || action.kind === 'sell') && pactWith !== undefined) playPact(state, pactWith);
   if (action.kind === 'invade' && action.order) spendCard(state, 'evacuate');
-  resolve(state, action, bonus);
+  resolve(state, action);
   return true;
 }
 
@@ -557,7 +550,8 @@ export function chooseCard(state: CampaignState, index: number | null, replaceIn
   }
   state.discard.push(...offer.cards.filter((_, i) => i !== index));
   delete state.offer;
-  finish(state, offer.action, offer.bonus);
+  // A copied flight that already opened a reward in a legacy save has already paid for its bonus turn.
+  if (!offer.bonus) finish(state);
   return true;
 }
 
@@ -651,7 +645,7 @@ function bombardName(target: BombardTarget) {
   return target in bombardTargets ? bombardTargets[target as keyof typeof bombardTargets] : cards[target as Card].name;
 }
 
-function resolve(state: CampaignState, action: Action, bonus: boolean) {
+function resolve(state: CampaignState, action: Action) {
   const player = active(state);
   const tileId = actionTile(state, action);
   const tile = tileId === undefined ? undefined : state.tiles[tileId];
@@ -752,9 +746,7 @@ function resolve(state: CampaignState, action: Action, bonus: boolean) {
     message = 'bombardiert ' + tile.name + ' · ' + bombardName(action.target) + ' getroffen';
   } else if (tile) {
     const cost = price(state, action)!;
-    player.balance.metal -= cost.metal;
-    player.balance.money -= cost.money;
-    player.balance.energy -= cost.energy ?? 0;
+    for (const resource of resources) player.balance[resource] -= cost[resource] ?? 0;
     if (action.kind === 'outpost') {
       tile.outpost = true;
       if (!player.engineerUsed) reward = 'outpost';
@@ -785,10 +777,10 @@ function resolve(state: CampaignState, action: Action, bonus: boolean) {
       message = 'baut ' + (action.kind === 'ship' ? 'ein Kampfschiff' : 'eine Rakete') + ' auf ' + tile.name;
     }
   }
-  growLog(state, player.name + ' ' + message + (bonus ? ' (Kopie)' : ''));
+  growLog(state, player.name + ' ' + message);
   const selection = reward ? drawOffer(state) : [];
-  if (reward && selection.length) state.offer = { cards: selection, action, bonus, reward };
-  else finish(state, action, bonus);
+  if (reward && selection.length) state.offer = { cards: selection, action, reward };
+  else if (action.kind !== 'buy' && action.kind !== 'sell') finish(state);
 }
 
 function isPresent(state: CampaignState, index: number) {
@@ -856,7 +848,6 @@ function startRound(state: CampaignState) {
   for (const unit of state.units) unit.moves = unitMoves[unit.kind];
   for (const [index, player] of state.players.entries()) {
     delete player.passed;
-    player.copied = false;
     player.harvested = [];
     player.balance.energy += state.imperator?.player === index ? 3 : 2;
     player.balance.metal++;
@@ -888,7 +879,6 @@ export function roundIncomeForecast(state: CampaignState): Balance[] | undefined
 
 export function restoreCampaign(state: CampaignState & { pending?: { bonus: boolean } }) {
   if (state.pending?.bonus) {
-    active(state).copied = false;
     active(state).balance.culture += 2;
   }
   delete state.pending;
@@ -925,26 +915,20 @@ export function restoreCampaign(state: CampaignState & { pending?: { bonus: bool
   }
   if (state.winner !== null) {
     state.winner = null;
-    state.lastCopy = undefined;
     startRound(state);
     state.current = (state.round - 1) % state.players.length;
   }
   return state;
 }
 
-function finish(state: CampaignState, action: Action, bonus: boolean) {
-  if (bonus) return;
+function finish(state: CampaignState) {
   state.turnsPlayed++;
-  state.lastCopy = copyKinds.some(kind => kind === action.kind)
-    ? { kind: action.kind as typeof copyKinds[number], actor: state.current }
-    : undefined;
   advanceTurn(state);
 }
 
 export function finishPlayerRound(state: CampaignState): boolean {
   if (state.winner !== null || state.offer || active(state).passed) return false;
   active(state).passed = true;
-  state.lastCopy = undefined;
   growLog(state, active(state).name + ' ist für diese Runde fertig.');
   advanceTurn(state);
   return true;

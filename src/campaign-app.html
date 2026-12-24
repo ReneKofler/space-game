@@ -288,6 +288,7 @@
                   <span class="move-cost">
                     <orbita-amount kind="energy" [value]="terraform.energy" />
                     <orbita-amount kind="metal" [value]="terraform.metal" />
+                    @if (terraform.culture) { <orbita-amount kind="culture" [value]="terraform.culture" /> }
                   </span>
                 </button>
               }
@@ -315,7 +316,9 @@
                         } @else {
                           <button type="button" class="outlined mini" [disabled]="!option.enabled"
                             [attr.aria-label]="option.name + ' bauen'" (click)="take(option.action)">
-                            Bauen <orbita-amount kind="metal" [value]="option.metal" /> <orbita-amount kind="money" [value]="option.money" />
+                            Bauen <orbita-amount kind="metal" [value]="option.metal" />
+                            <orbita-amount kind="money" [value]="option.money" />
+                            <orbita-amount kind="culture" [value]="option.culture" />
                           </button>
                           @if (option.note) { <small class="move-shortfall">{{ option.note }}</small> }
                         }
@@ -390,16 +393,12 @@
                             @if (buildCost.energy) { <orbita-amount kind="energy" [value]="buildCost.energy" /> }
                             @if (buildCost.metal) { <orbita-amount kind="metal" [value]="buildCost.metal" /> }
                             @if (buildCost.money) { <orbita-amount kind="money" [value]="buildCost.money" /> }
+                            @if (buildCost.culture) { <orbita-amount kind="culture" [value]="buildCost.culture" /> }
                           </span>
                         } @else if (movementCost(action); as energy) {
                           <span class="move-cost"><orbita-amount kind="energy" [value]="energy" /></span>
                         }
                       </button>
-                      @if (copyable(action)) {
-                        <button class="copy" (click)="take(action,true)" title="Bonusaktion für 2 Kultur">
-                          Kopieren <orbita-amount kind="culture" [value]="2" />
-                        </button>
-                      }
                     </div>
                   }
                   @for (option of unavailableTileMoves(); track option.name) {
@@ -418,12 +417,12 @@
                   <orbita-icon name="close" />
                 </button>
               </div>
-              <div class="panel-wallet" [attr.aria-label]="'Vorrat von ' + marketPlayer().name">
-                @for (resource of resources; track resource) { <orbita-amount [kind]="resource" [value]="marketPlayer().balance[resource]" /> }
+              <div class="panel-wallet" [attr.aria-label]="'Vorrat von ' + current().name">
+                @for (resource of resources; track resource) { <orbita-amount [kind]="resource" [value]="current().balance[resource]" /> }
               </div>
-              @if (!canTrade()) { <p class="muted" role="status">{{ current().name }} ist am Zug. Der Markt bleibt geöffnet.</p> }
+              <p class="muted">Handel ist eine freie Aktion.</p>
               <div>
-                @if (canTrade() && marketPlayer().hand.includes('pact')) {
+                @if (canTrade() && current().hand.includes('pact')) {
                   <label class="pact-label">Handelsabkommen <select [(ngModel)]="pactPartner">
                     <option [ngValue]="-1">Für den nächsten Handel wählen</option>
                     @for (player of state().players; track $index; let i = $index) {
@@ -446,11 +445,6 @@
                               <orbita-icon name="arrow" />
                               <orbita-amount [kind]="buying ? row.resource : 'money'" [value]="buying ? offer.goods : offer.money" [bonus]="true" />
                             </button>
-                            @if (offer.available && copyable(offer.action)) {
-                              <button class="copy" (click)="take(offer.action,true)" [attr.aria-label]="offer.label + ' als Kopie'">
-                                Kopieren <orbita-amount kind="culture" [value]="2" />
-                              </button>
-                            }
                           </div>
                         }
                       </div>
@@ -467,7 +461,7 @@
 
 </main>
 
-<dialog #modal [class.card-dialog]="panel() === 'cards'" [class.rules-dialog]="panel() === 'rules'"
+<dialog #modal [class.card-dialog]="panel() === 'cards'" [class.fullscreen-dialog]="panel() === 'rules' || panel() === 'simulation'"
   aria-labelledby="game-modal-title" (close)="dialogOpen.set(false)">
   <button class="icon-button close" (click)="close()" aria-label="Schließen"><orbita-icon name="close" /></button>
   @switch (panel()) {
@@ -587,7 +581,8 @@
       </form>
     }
     @case ('simulation') {
-      <h2 id="game-modal-title">Balance-Simulation</h2>
+      <div class="fullscreen-heading"><h2 id="game-modal-title">Balance-Simulation</h2></div>
+      <div class="fullscreen-body">
       <p>Zwei Bots treten mit denselben Regeln wie im Spiel gegeneinander an. Ein identischer Startwert und dieselben Einstellungen ergeben dieselbe Serie.</p>
       <form class="campaign-form" (ngSubmit)="startSimulation()">
         <div class="fields">
@@ -641,10 +636,11 @@
           }
         </div>
       }
+      </div>
     }
     @case ('rules') {
-      <div class="rules-heading"><h2 id="game-modal-title">Spielregeln</h2></div>
-      <div class="rules-body">
+      <div class="fullscreen-heading"><h2 id="game-modal-title">Spielregeln</h2></div>
+      <div class="fullscreen-body">
         <h3>Erkunden und Karten sammeln</h3>
         <p>Du startest mit zwei Raketen und zwei offenen Startkarten. Zu Beginn sind nur die Heimatwelten sichtbar. Pro Spieler kommen drei besiedelbare Planeten, ein Asteroidenfeld und ein Portal auf die Karte. In der Mitte liegt ein zusätzlicher Gasriese. Eine Rakete im Asteroidenfeld kann einmalig drei Metall abbauen. Danach bleibt ein leerer Sektor.</p>
         <p>Flüge und Portalsprünge kosten eine Energie. Der erste Besuch eines Sektors, dein erster Außenposten und deine erste Eroberung bringen je eine Kartenwahl. Du kannst bis zu {{ handLimit }} Handkarten behalten.</p>
@@ -655,11 +651,11 @@
         <ul class="resource-guide">
           <li><orbita-icon name="energy" /><span><b>Energie</b> brauchst du für Flüge, Landungen, Bodenangriffe, Bombardements und Terraforming.</span></li>
           <li><orbita-icon name="metal" /><span><b>Metall</b> brauchst du für Schiffe, Truppen, Gebäude und Terraforming.</span></li>
-          <li><orbita-icon name="culture" /><span>Für zwei <b>Kultur</b> kannst du einmal pro Runde den letzten Flug oder Handel deines Gegners als Bonusaktion kopieren, wenn dir ein entsprechender Zug zur Verfügung steht.</span></li>
+          <li><orbita-icon name="culture" /><span><b>Kultur</b> brauchst du für Gebäude auf Planeten und die letzte Terraforming-Stufe. Bewohnbare Welten und Universitäten liefern dir Kultur.</span></li>
           <li><orbita-icon name="money" /><span><b>Geld</b> finanziert Schiffe, Rekrutierung, Gebäude und Einkäufe am Markt. Pro Handel kaufst du eine Ressource für zwei Geld oder verkaufst eine für ein Geld.</span></li>
         </ul>
         <p>Ein Plus neben dem Vorrat zeigt den erwarteten Ertrag beim Rundenwechsel. Er aktualisiert sich mit dem Spielstand. Deine geschützte Heimat liefert zwei Energie und ein Metall. Bis zu zwei Außenposten liefern je eine Ressource und jede fertig terraformierte Welt liefert zwei ihrer Ressource.</p>
-        <p>Ihr führt abwechselnd je eine Aktion aus. Pro Runde hat jede Rakete {{ unitMoves.rocket }} Flottenzüge und jedes Kampfschiff {{ unitMoves.ship }} Flottenzug. Fliegen, landen, angreifen, Truppen absetzen und Asteroiden abbauen verbrauchen jeweils einen Flottenzug des beteiligten Schiffs. Bauen und Handeln sind eigene Aktionen. Wenn beide „Runde fertig“ gewählt haben, werden die Flottenzüge aufgefüllt.</p>
+        <p>Ihr führt abwechselnd je eine Aktion aus. Pro Runde hat jede Rakete {{ unitMoves.rocket }} Flottenzüge und jedes Kampfschiff {{ unitMoves.ship }} Flottenzug. Fliegen, landen, angreifen, Truppen absetzen und Asteroiden abbauen verbrauchen jeweils einen Flottenzug des beteiligten Schiffs. Bauen kostet einen Zug. Käufe und Verkäufe sind freie Aktionen. Wenn beide „Runde fertig“ gewählt haben, werden die Flottenzüge aufgefüllt.</p>
         <h3>Schiffe und Gebäude bauen</h3>
         <ol class="build-steps">
           <li><b>Vorrat füllen.</b> Baue Erz oder Asteroiden ab oder warte auf Metall von deiner Heimat. Öffne den <b>Markt</b> und verkaufe überschüssige Energie, Kultur oder Metall für Geld.</li>
@@ -670,14 +666,16 @@
           <thead><tr><th scope="col">Bauauftrag</th><th scope="col">Kosten</th><th scope="col">Voraussetzung</th></tr></thead>
           <tbody>
             @for (row of constructionGuide; track row.name) {
-              <tr><td>{{ row.name }}</td><td>{{ row.cost.metal }} Metall + {{ row.cost.money }} Geld</td><td>{{ row.location }}</td></tr>
+              <tr><td>{{ row.name }}</td><td>{{ row.cost.metal }} Metall + {{ row.cost.money }} Geld
+                @if (row.cost.culture) { + {{ row.cost.culture }} Kultur }
+              </td><td>{{ row.location }}</td></tr>
             }
           </tbody>
         </table>
         <p>Die Technologiekarte <b>Feldwerft</b> erlaubt an einem eigenen Außenposten den Bau von Raketen und Bodentruppen. Ein fremdes Kampfschiff im Orbit blockiert Bau und Rekrutierung auf Kolonien.</p>
         <p>Ein startbereites Kampfschiff kann im gesicherten feindlichen Orbit für eine Energie ein Gebäude zerstören oder eine Terraforming-Stufe entfernen. Heimatplaneten sind geschützt.</p>
         <h3>Produktionsgebäude</h3>
-        <p>Öffne <b>Planet &amp; Gebäude</b> auf deiner Heimat oder einem eigenen Außenposten. Du kannst je eine Bank für Geld, ein Kernkraftwerk für Energie, eine Metallraffinerie für Metall und eine Universität für Kultur bauen. Jedes Gebäude liefert pro Runde eine Ressource. Passend zum Planeten gibt es eine weitere Einheit. Die Heimat stärkt die Bank, Gasriesen das Kraftwerk, Erzplaneten die Raffinerie und bewohnbare Welten die Universität. Eine Blockade unterbricht die Produktion.</p>
+        <p>Öffne <b>Planet &amp; Gebäude</b> auf deiner Heimat oder einem eigenen Außenposten. Du kannst je eine Bank für Geld, ein Kernkraftwerk für Energie, eine Metallraffinerie für Metall und eine Universität für Kultur bauen. Jedes Produktionsgebäude kostet zwei Metall, ein Geld und eine Kultur und liefert pro Runde eine Ressource. Passend zum Planeten gibt es eine weitere Einheit. Die Heimat stärkt die Bank, Gasriesen das Kraftwerk, Erzplaneten die Raffinerie und bewohnbare Welten die Universität. Eine Blockade unterbricht die Produktion.</p>
         <h3>Technologien installieren</h3>
         <p>Öffne deine <b>Spielkarten</b>, wähle <b>Installieren</b> unter einer Technologie und wähle ein Ziel. Du zahlst die Kosten auf der Karte und verbrauchst einen Zug. Die Karte bleibt am gewählten Standort und gibt sofort einen Handkartenplatz frei. Du kannst dieselbe Technologie auf verschiedenen Zielen installieren.</p>
         <p>Eine Gasraffinerie gehört auf einen eigenen Gasriesen, eine Feldwerft auf einen eigenen Außenposten und eine Orbitalbastion auf einen eigenen Planeten oder eine eigene Raumstation. Eine Orbitalbastion verstärkt die Verteidigung im Orbit.</p>
@@ -685,7 +683,7 @@
         <p>Fliege mit einem eigenen Schiff in einen leeren Sektor ohne Portal und wähle in den Feldaktionen <b>Raumstation bauen</b>. Die Station sperrt dieses Feld für gegnerische Raketen. Sichere damit einen Korridor zu deinen Kolonien oder zwinge den Gegner zu einem Umweg.</p>
         <p>Gegnerische Kampfschiffe greifen die Station im Orbitkampf an. Die Station zählt als ein Verteidiger und wird vom ersten Treffer vor den Schiffen ihres Besitzers zerstört. Sobald der Weg frei ist, können fremde Raketen wieder einfliegen.</p>
         <h3>Terraforming</h3>
-        <p>Baue auf einer besiedelten Welt einen Außenposten, um sie zu terraformieren. Bewohnbare Welten brauchen eine Stufe. Erzplaneten und Gasriesen brauchen zwei. Jede Stufe kostet eine Energie und ein Metall und wird am Rundenende fertig. Ein feindliches Kampfschiff im Orbit stoppt den Ertrag und pausiert Terraforming. Bei einer Eroberung bleibt der Fortschritt auf dem Planeten.</p>
+        <p>Baue auf einer besiedelten Welt einen Außenposten, um sie zu terraformieren. Bewohnbare Welten brauchen eine Stufe. Erzplaneten und Gasriesen brauchen zwei. Jede Stufe kostet eine Energie und ein Metall. Die letzte Stufe kostet zusätzlich {{ finalTerraformCulture }} Kultur und macht die Welt zur Kolonie. Die Arbeiten werden am Rundenende fertig. Ein feindliches Kampfschiff im Orbit stoppt den Ertrag und pausiert Terraforming. Bei einer Eroberung bleibt der Fortschritt auf dem Planeten.</p>
         <p>Die Terraforming-Aktion steht direkt unter dem Fortschritt im Felddialog. Bei gesperrten Aktionen steht die fehlende Voraussetzung am ausgegrauten Button.</p>
         <h3>Imperator werden</h3>
         <p>Wer am Rundenende mindestens {{ coronationWorlds }} vollständig terraformierte Welten hält, kann den freien Thron besteigen. Bei Gleichstand entscheidet nach der Anzahl der terraformierten Welten die nächste Zugreihenfolge. Der Imperator erhält eine zusätzliche Energie pro Runde und +1 Angriffsstärke.</p>

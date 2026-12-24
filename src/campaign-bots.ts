@@ -1,7 +1,7 @@
 import { cards } from './campaign-data.ts';
 import type { Card, StartCard } from './campaign-data.ts';
 import {
-  actionTile, available, battleStrength, beginAction, canCopy, chooseCard, distance, findUnit, handLimit,
+  actionTile, available, battleStrength, beginAction, chooseCard, distance, findUnit, handLimit,
   coronationWorlds, finishPlayerRound, isBlockaded, isColony, newCampaign, playerCount, playReserve,
   productionBuildings, productionYield, random, terraformRequirement, troopAdvantage, troopCount, troopKinds
 } from './campaign.ts';
@@ -46,12 +46,13 @@ function botScore(state: CampaignState, action: Action, strategy: Strategy, own:
     case 'buy': {
       if (action.resource === 'energy') return balance.energy < 2 && balance.money > 6 ? 21 : -3;
       if (action.resource === 'metal') return balance.metal < 3 && balance.money >= 3 + action.quantity * 2 ? 15 + action.quantity : -5;
-      return -12;
+      return balance.culture < 2 && balance.money >= 3 && (projects.length > 0 ||
+        !territory.some(field => field.production?.includes('university'))) ? 21 : -12;
     }
     case 'sell': {
       if (action.resource === 'energy' && balance.energy - action.quantity < 3) return -9;
       if (action.resource === 'metal' && balance.metal - action.quantity < 3) return -8;
-      if (action.resource === 'culture' && balance.culture - action.quantity < 2) return -8;
+      if (action.resource === 'culture' && balance.culture - action.quantity < 3) return -8;
       return (balance.money < 3 ? 15 : balance.money < 7 ? 8 : 0) + action.quantity;
     }
     case 'troop': {
@@ -77,7 +78,10 @@ function botScore(state: CampaignState, action: Action, strategy: Strategy, own:
     case 'bunker': return isColony(tile!) && rivals.some(field => distance(field,tile!) <= 2) ? 16 : 3;
     case 'buildProduction': {
       const resource = productionBuildings[action.building].resource;
-      return 4 + interest + 4 * productionYield(tile!,action.building) + (balance[resource] < 4 ? 5 : 0);
+      const needsUniversity = action.building === 'university' &&
+        !territory.some(field => field.production?.includes('university') && !isBlockaded(state,field));
+      return 4 + interest + 4 * productionYield(tile!,action.building) + (balance[resource] < 4 ? 5 : 0) +
+        (needsUniversity ? 13 : 0);
     }
     case 'bombard': return action.target === 'terraform' ? 28 + priority(tile!) : 15 + priority(tile!);
     case 'tech': return (action.card === 'yard' ? 10 : 9) + interest;
@@ -161,20 +165,22 @@ export function botTurn(state: CampaignState, strategy: Strategy) {
     if (player.balance.energy < 4) playReserve(state);
     const troops = state.units.filter(unit => unit.owner === state.current);
     const fighters = troops.filter(unit => unit.kind === 'ship');
-    const choices = available(state).map(action => {
-      const battle = battleStrength(state, action);
-      const penalty = battle ? Math.max(0,battle.defense - battle.attack) * 7 + (action.kind === 'invade' && action.order ? 2 : 0) : 0;
-      return { action, score: botScore(state, action, strategy, troops, fighters) + random(state) * 3 - penalty };
-    }).sort((a,b) => b.score - a.score);
-    const copy = choices.find(choice => choice.score >= 10 && canCopy(state,choice.action));
-    const choice = copy ?? choices[0];
-    if (!choice || choice.score < 6) {
-      finishPlayerRound(state);
-      return;
+    for (;;) {
+      const choices = available(state).map(action => {
+        const battle = battleStrength(state, action);
+        const penalty = battle ? Math.max(0,battle.defense - battle.attack) * 7 + (action.kind === 'invade' && action.order ? 2 : 0) : 0;
+        return {action,score:botScore(state,action,strategy,troops,fighters) + random(state) * 3 - penalty};
+      }).sort((a,b) => b.score - a.score);
+      const choice = choices[0];
+      if (!choice || choice.score < 6) {
+        finishPlayerRound(state);
+        return;
+      }
+      const action = choice.action;
+      const pact = state.players.findIndex((other,index) => index !== state.current && other.balance.money <= player.balance.money);
+      beginAction(state,action,pact >= 0 ? pact : undefined);
+      if (action.kind !== 'buy' && action.kind !== 'sell') break;
     }
-    const action = choice.action;
-    const pact = state.players.findIndex((other, index) => index !== state.current && other.balance.money <= player.balance.money);
-    beginAction(state,action,!!copy,pact >= 0 ? pact : undefined);
   }
   if (state.offer) {
     const hand = state.players[state.current].hand;

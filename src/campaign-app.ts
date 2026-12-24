@@ -5,13 +5,13 @@ import { PlayingCard } from './playing-card';
 import { cards, colors, planetKinds, resourceNames, resources, starts } from './campaign-data';
 import { botTurn, simulateOne, simulationStats, strategyNames } from './campaign-bots';
 import {
-  actionTile, available, battleStrength, beginAction, canCopy, chooseCard, describeAction,
-  constructionCosts, coronationWorlds, distance, findUnit, finishPlayerRound, handLimit, hasHostileShips, imperialControl, isBlockaded, isColony,
+  actionTile, available, battleStrength, beginAction, chooseCard, describeAction,
+  constructionCosts, coronationWorlds, distance, finalTerraformCulture, findUnit, finishPlayerRound, handLimit, hasHostileShips, imperialControl, isBlockaded, isColony,
   marketMoneyChange, movementCost, newCampaign, playerCount, playReserve, price, productionBuildings, productionKinds, productionYield,
   reignRounds, rewardReasons, restoreCampaign, roundIncomeForecast, terraformBlocker, terraformRequirement,
   troopCount, troopKinds, troopNames, unitMoves, victoryWorlds
 } from './campaign';
-import type { Action, CampaignState, Pilot, Seat, Tile, Unit } from './campaign';
+import type { Action, ActionCost, CampaignState, Pilot, Seat, Tile, Unit } from './campaign';
 import type { Card, StartCard } from './campaign-data';
 import type { Simulation, Statistic } from './campaign-bots';
 
@@ -42,7 +42,6 @@ export class CampaignApp implements OnDestroy {
   readonly actionModal = viewChild<ElementRef<HTMLElement>>('actionModal');
   readonly cardHeading = viewChild<ElementRef<HTMLElement>>('cardHeading');
   readonly actionPanel = signal<ActionPanel | null>(null);
-  private readonly marketSeat = signal<number | null>(null);
   readonly planetView = signal(false);
   readonly installPrompt = signal<ChromeInstallPrompt | null>(null);
   readonly actionOpen = computed(() => !!this.actionPanel() || (this.activeHuman() && this.resolving()));
@@ -51,9 +50,7 @@ export class CampaignApp implements OnDestroy {
   readonly state = signal(this.load());
   readonly roundIncome = computed(() => roundIncomeForecast(this.state()));
   readonly current = computed(() => this.state().players[this.state().current]);
-  readonly marketPlayer = computed(() => this.state().players[this.marketSeat() ?? this.state().current]);
-  readonly canTrade = computed(() => this.actionPanel() === 'market' && this.activeHuman() && !this.resolving() &&
-    this.marketSeat() === this.state().current);
+  readonly canTrade = computed(() => this.actionPanel() === 'market' && this.activeHuman() && !this.resolving());
   readonly fleetMoves = computed(() => {
     const state = this.state();
     return state.units.filter(unit => unit.owner === state.current).reduce((total,unit) => total + unit.moves,0);
@@ -132,13 +129,14 @@ export class CampaignApp implements OnDestroy {
   readonly victoryWorlds = victoryWorlds;
   readonly isColony = isColony;
   readonly terraformRequirement = terraformRequirement;
+  readonly finalTerraformCulture = finalTerraformCulture;
   readonly strategies = strategyNames;
   readonly pilots: { value: Pilot; label: string }[] = [
     { value:'human', label:'Mensch' }, { value:'balanced', label:'Bot · Ausgewogen' },
     { value:'industry', label:'Bot · Industrie' }, { value:'aggressive', label:'Bot · Expansion' }
   ];
   readonly setupSeats: Seat[] = initialSeats.map(seat => ({ ...seat }));
-  readonly constructionGuide = [
+  readonly constructionGuide: { name: string; cost: ActionCost; location: string }[] = [
     { name:'Kampfschiff', cost:constructionCosts.ship, location:'Heimatwerft oder selbst gebaute Werft' },
     { name:'Rakete', cost:constructionCosts.rocket, location:'Werft oder Feldwerft' },
     { name:'Außenposten', cost:constructionCosts.outpost, location:'Eigener besiedelter Planet' },
@@ -214,7 +212,7 @@ export class CampaignApp implements OnDestroy {
     const cost = this.cost(action);
     const missing = this.missingResources(cost);
     const reason = terraformBlocker(this.state(),tile) ?? (missing ? 'Fehlt · ' + missing : undefined);
-    return {action,reason,energy:cost?.energy ?? 0,metal:cost?.metal ?? 0};
+    return {action,reason,energy:cost?.energy ?? 0,metal:cost?.metal ?? 0,culture:cost?.culture ?? 0};
   });
   readonly unavailableTileMoves = computed(() => {
     const state = this.state();
@@ -512,13 +510,12 @@ export class CampaignApp implements OnDestroy {
   missingResources(cost: ReturnType<typeof price>) {
     if (!cost) return '';
     const balance = this.current().balance;
-    return (['energy','metal','money'] as const).flatMap(resource => {
+    return resources.flatMap(resource => {
       const missing = (cost[resource] ?? 0) - balance[resource];
       return missing > 0 ? [missing + ' ' + resourceNames[resource]] : [];
     }).join(', ');
   }
   battle(action: Action) { return battleStrength(this.state(), action); }
-  copyable(action: Action) { return canCopy(this.state(),action); }
   resolving() { return !!this.state().offer; }
 
   selectField(field: Tile, event: Event) {
@@ -533,7 +530,6 @@ export class CampaignApp implements OnDestroy {
 
   openMarket(event: Event) {
     this.actionTrigger = event.currentTarget as HTMLElement;
-    this.marketSeat.set(this.state().current);
     this.pactPartner = -1;
     this.actionPanel.set('market');
   }
@@ -552,7 +548,6 @@ export class CampaignApp implements OnDestroy {
 
   closeActions() {
     this.actionPanel.set(null);
-    this.marketSeat.set(null);
   }
 
   finishRound() {
@@ -564,13 +559,13 @@ export class CampaignApp implements OnDestroy {
     this.focusHuman(previous);
   }
 
-  take(action: Action, bonus = false) {
-    if ((action.kind === 'buy' || action.kind === 'sell') && !this.canTrade()) return false;
+  take(action: Action) {
+    const trade = action.kind === 'buy' || action.kind === 'sell';
+    if (trade && !this.canTrade()) return false;
     const previous = this.state().current;
-    if (!this.change(state => beginAction(state,action,bonus,this.pactPartner))) return false;
+    if (!this.change(state => beginAction(state,action,this.pactPartner))) return false;
     this.replacement.set(undefined);
-    if (action.kind !== 'buy' || this.state().winner !== null) this.closeActions();
-    else if (!this.canTrade()) this.actionModal()?.nativeElement.focus({preventScroll:true});
+    if (!trade) this.closeActions();
     this.pactPartner = -1;
     this.focusHuman(previous);
     return true;

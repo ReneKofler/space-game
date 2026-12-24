@@ -191,16 +191,15 @@
 .market-head { border-bottom: 1px solid var(--line); padding-block: 4px; text-align: center; font-size: 13px; }
 .market-trade { justify-content: center; font-size: 13px; --icon-size: 12px; }
 .move-row { display: flex; gap: 5px; }
-.move-button, .copy {
+.move-button {
   border: 1px solid #526b914d; background: #142542; border-radius: 9px;
 }
 .move-button { flex: 1 1 0; min-width: 0; text-align: left; justify-content: space-between; font-size: 14px; min-height: 37px; padding: 5px 10px; }
-.move-button:enabled:hover, .copy:hover { border-color: #9bb9e7; background: #1e3457; }
+.move-button:enabled:hover { border-color: #9bb9e7; background: #1e3457; }
 .move-button:disabled { opacity: 1; background: #101c31; color: #aab9cf; }
 .terraform-action { width: 100%; }
 .move-shortfall { display: block; color: #ffce8c; font-size: 11px; }
 .move-cost { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
-.copy { gap: 4px; padding: 4px 6px; color: #dec1ff; font-weight: 700; font-size: 12px; }
 .pact-label { color: #d8c6f8; font-size: 12px; display: grid; gap: 3px; margin-bottom: 7px; }
 .pact-label select { min-width: 0; }
 .mini { height: 33px; font-size: 12px; padding-inline: 9px; }
@@ -238,21 +237,21 @@
 .log-list li:first-child { color: #f0f5ff; }
 
 dialog { width: min(530px,95vw); }
-.rules-dialog {
-  --rules-gutter: max(18px, calc((100% - 800px) / 2));
+.fullscreen-dialog {
+  --fullscreen-gutter: max(18px, calc((100% - 800px) / 2));
   inset: 0; width: 100%; max-width: none; height: 100%; max-height: none;
   margin: 0; padding: 0; border: 0; border-radius: 0; overscroll-behavior: contain;
   background: #0c1528;
 }
-.rules-dialog .close {
+.fullscreen-dialog .close {
   position: fixed; z-index: 2; top: 12px; right: max(16px, calc((100vw - 800px) / 2));
 }
-.rules-heading {
-  position: sticky; z-index: 1; top: 0; padding: 14px var(--rules-gutter);
+.fullscreen-heading {
+  position: sticky; z-index: 1; top: 0; padding: 14px var(--fullscreen-gutter);
   border-bottom: 1px solid var(--line); background: #121f36;
 }
-.rules-heading h2 { margin-right: 54px; }
-.rules-body { padding: 0 var(--rules-gutter) 24px; }
+.fullscreen-heading h2 { margin-right: 54px; }
+.fullscreen-body { padding: 0 var(--fullscreen-gutter) 24px; }
 .resource-guide { display: grid; gap: 9px; margin: 0; padding: 0; list-style: none; }
 .resource-guide li { display: flex; gap: 8px; align-items: flex-start; color: #becee5; font-size: 15px; --icon-size: 16px; }
 .resource-guide orbita-icon { display: inline-flex; margin-top: 2px; }

@@ -32,11 +32,11 @@ Das Google Pixel 8 Pro ist das Referenzgerät für Layout und Bedienung des Mobi
 
 Ihr spielt auf 37 Feldern mit gegenüberliegenden Heimatwelten. Zu Beginn sind nur die Heimatwelten sichtbar. Je Spieler gibt es drei besiedelbare Planeten, ein Asteroidenfeld und ein Portal. In der Mitte liegt ein zusätzlicher Gasriese. Asteroiden geben beim einmaligen Abbau drei Metall. Ein Portalsprung kostet eine Energie.
 
-Flüge kosten eine Energie und Landungen zwei. Im Kampf erhält der Angriff den höheren Wurf und die Verteidigung den niedrigeren. Bei einem Gleichstand gibt es für beide Seiten keine Treffer. Einheiten begrenzen die Treffer, und Infanterie kontert Drohnenschwärme, Drohnenschwärme kontern Panzer und Panzer kontern Infanterie. Für zwei Kultur könnt ihr einmal pro Runde den letzten Flug oder Handel eines Mitspielers kopieren.
+Flüge kosten eine Energie und Landungen zwei. Im Kampf erhält der Angriff den höheren Wurf und die Verteidigung den niedrigeren. Bei einem Gleichstand gibt es für beide Seiten keine Treffer. Einheiten begrenzen die Treffer, und Infanterie kontert Drohnenschwärme, Drohnenschwärme kontern Panzer und Panzer kontern Infanterie.
 
 Die beiden Startkarten liegen offen aus. Beim ersten Besuch in einem Sektor, beim Bau des ersten Außenpostens und bei der ersten Eroberung zieht ihr bis zu zwei Karten und könnt eine davon behalten. Wer bereits fünf Handkarten hat, kann eine davon tauschen.
 
-Ihr führt abwechselnd je eine Aktion aus. Jede Rakete hat zwei Flottenzüge pro Runde, jedes Kampfschiff einen. Fliegen, landen, bombardieren, Bodentruppen einsetzen und Asteroiden abbauen verbrauchen jeweils einen Flottenzug. Bauen und Handeln sind eigene Aktionen. Wenn beide Spieler passen, wird der Ertrag ausgezahlt und die Flottenzüge werden aufgefüllt.
+Ihr führt abwechselnd je eine Aktion aus. Jede Rakete hat zwei Flottenzüge pro Runde, jedes Kampfschiff einen. Fliegen, landen, bombardieren, Bodentruppen einsetzen und Asteroiden abbauen verbrauchen jeweils einen Flottenzug. Bauen kostet einen Zug. Käufe und Verkäufe sind freie Aktionen, und der Markt bleibt für weitere Geschäfte geöffnet. Wenn beide Spieler passen, wird der Ertrag ausgezahlt und die Flottenzüge werden aufgefüllt.
 
 ## Planeten und Flotten
 
@@ -48,9 +48,9 @@ Ihr führt abwechselnd je eine Aktion aus. Jede Rakete hat zwei Flottenzüge pro
 |---|---|---|
 | Kampfschiff | 3 Metall + 3 Geld | Heimatwerft oder selbst gebaute Werft |
 | Rakete | 2 Metall + 3 Geld | Werft oder Feldwerft |
-| Außenposten | 1 Metall + 1 Geld | Eigener besiedelter Planet |
-| Werft | 2 Metall + 2 Geld | Eigener Außenposten |
-| Bunker | 2 Metall + 1 Geld | Eigener Außenposten |
+| Außenposten | 1 Metall + 1 Geld + 1 Kultur | Eigener besiedelter Planet |
+| Werft | 2 Metall + 2 Geld + 1 Kultur | Eigener Außenposten |
+| Bunker | 2 Metall + 1 Geld + 1 Kultur | Eigener Außenposten |
 | Infanterie | 1 Metall + 1 Geld | Werft oder Feldwerft |
 | Panzer | 2 Metall + 1 Geld | Werft oder Feldwerft |
 | Drohnenschwarm | 1 Metall + 2 Geld | Werft oder Feldwerft |
@@ -58,7 +58,7 @@ Ihr führt abwechselnd je eine Aktion aus. Jede Rakete hat zwei Flottenzüge pro
 
 Mit dem **Kampfschiff-Symbol** neben den Spielkarten öffnest du die Einheitenübersicht eines Spielers. Sie zeigt Raketen, Kampfschiffe, Raumstationen und alle Bodentrupps, aufgeteilt nach Typ und Einsatzort (Garnison oder an Bord).
 
-Im Produktionsraster unter **Planet & Gebäude** kann deine Heimat oder ein eigener Außenposten je eine Bank, ein Kernkraftwerk, eine Metallraffinerie und eine Universität bauen. Jedes Gebäude kostet zwei Metall und ein Geld und liefert pro Runde eine Einheit der passenden Ressource. Heimatwelten geben der Bank, Gasriesen dem Kraftwerk, Erzplaneten der Raffinerie und bewohnbare Welten der Universität je einen zusätzlichen Ertrag. Der Rundenertrag in der Spielerleiste berücksichtigt diese Gebäude und Blockaden.
+Im Produktionsraster unter **Planet & Gebäude** kann deine Heimat oder ein eigener Außenposten je eine Bank, ein Kernkraftwerk, eine Metallraffinerie und eine Universität bauen. Jedes Gebäude kostet zwei Metall, ein Geld und eine Kultur und liefert pro Runde eine Einheit der passenden Ressource. Heimatwelten geben der Bank, Gasriesen dem Kraftwerk, Erzplaneten der Raffinerie und bewohnbare Welten der Universität je einen zusätzlichen Ertrag. Der Rundenertrag in der Spielerleiste berücksichtigt diese Gebäude und Blockaden.
 
 Die **Feldwerft** ist eine Technologiekarte für einen eigenen Außenposten. Sie dient dem Bau von Raketen und Bodentruppen. Kampfschiffe können einen feindlichen Planeten aus dem gesicherten Orbit bombardieren und ein Gebäude zerstören oder eine Terraforming-Stufe entfernen.
 
@@ -68,7 +68,7 @@ Die **Feldwerft** ist eine Technologiekarte für einen eigenen Außenposten. Sie
 
 ## Terraforming, Imperator und Sieg
 
-Baue auf einer besiedelten Welt einen Außenposten, um mit dem Terraforming zu beginnen. Bewohnbare Welten brauchen eine Stufe. Erzplaneten und Gasriesen brauchen zwei. Jede Stufe kostet eine Energie und ein Metall und wird am Rundenende fertig. Vollständig terraformierte Welten liefern pro Runde zwei Einheiten ihrer Planetenressource. Kampfschiffe im feindlichen Orbit unterbrechen den Ertrag und pausieren laufende Arbeiten. Eroberte Welten behalten ihren Fortschritt. Die Startheimat ist geschützt.
+Baue auf einer besiedelten Welt einen Außenposten, um mit dem Terraforming zu beginnen. Bewohnbare Welten brauchen eine Stufe. Erzplaneten und Gasriesen brauchen zwei. Jede Stufe kostet eine Energie und ein Metall. Die letzte Stufe kostet zusätzlich zwei Kultur und macht die Welt zur Kolonie. Vollständig terraformierte Welten liefern pro Runde zwei Einheiten ihrer Planetenressource. Kampfschiffe im feindlichen Orbit unterbrechen den Ertrag und pausieren laufende Arbeiten. Eroberte Welten behalten ihren Fortschritt. Die Startheimat ist geschützt.
 
 - Der freie Thron wird am Rundenende vergeben. Wer mindestens vier vollständig terraformierte Welten hat, kann gekrönt werden. Bei mehreren Kandidaten entscheidet die Anzahl terraformierter Welten und bei Gleichstand die Zugreihenfolge der nächsten Runde.
 - Der Imperator erhält pro Runde eine zusätzliche Energie und bei Angriffen einen zusätzlichen Stärkepunkt.

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  assignCombatDice, available, battleStrength, beginAction, canCopy, chooseCard, coronationWorlds, distance,
+  assignCombatDice, available, battleStrength, beginAction, chooseCard, coronationWorlds, distance,
   finishPlayerRound, handLimit, imperialControl, neighbors, newCampaign, playReserve, restoreCampaign, roundIncomeForecast,
   productionYield, terraformBlocker, terraformRequirement, troopAdvantage, troopCount, victoryWorlds
 } from './src/campaign.ts';
@@ -11,7 +11,14 @@ const seats = [{ name:'Nova', pilot:'human' }, { name:'Orion', pilot:'balanced' 
 const game = () => newCampaign(seats, 30973);
 const sellEnergy = {kind:'sell',resource:'energy',quantity:1};
 
-test('Am Markt geht pro Kauf oder Verkauf genau eine Ressource über den Tisch', () => {
+function takeFlight(state) {
+  const action = available(state).find(move => move.kind === 'fly' && !move.carry);
+  assert.ok(action);
+  assert.ok(beginAction(state,action));
+  if (state.offer) assert.ok(chooseCard(state,null));
+}
+
+test('Käufe und Verkäufe handeln eine Ressource und kosten keinen Zug', () => {
   const state = game();
   Object.assign(state.players[0].balance,{energy:5,metal:5,culture:5,money:5});
   const trades = available(state).filter(action => action.kind === 'buy' || action.kind === 'sell');
@@ -23,12 +30,18 @@ test('Am Markt geht pro Kauf oder Verkauf genau eine Ressource über den Tisch',
   assert.ok(beginAction(state,{kind:'buy',resource:'energy',quantity:1}));
   assert.equal(state.players[0].balance.energy,6);
   assert.equal(state.players[0].balance.money,3);
+  assert.ok(beginAction(state,sellEnergy));
+  assert.equal(state.players[0].balance.energy,5);
+  assert.equal(state.players[0].balance.money,4);
+  assert.equal(state.current,0);
+  assert.equal(state.turn,0);
+  assert.equal(state.turnsPlayed,0);
 });
 
 test('Eine Runde läuft ohne Zuglimit, bis beide Spieler passen', () => {
   const state = game();
-  for (const player of state.players) player.balance.metal = 10;
-  for (let turn = 0; turn < 8; turn++) assert.ok(beginAction(state,{kind:'sell',resource:'metal',quantity:1}));
+  for (const player of state.players) player.balance.energy = 10;
+  for (let turn = 0; turn < 8; turn++) takeFlight(state);
   assert.equal(state.round,1);
   assert.equal(state.current, 0);
   assert.ok(finishPlayerRound(state));
@@ -41,14 +54,14 @@ test('Eine Runde läuft ohne Zuglimit, bis beide Spieler passen', () => {
   assert.ok(finishPlayerRound(state));
   assert.equal(state.round, 2);
   assert.equal(state.players[0].passed, undefined);
-  assert.ok(beginAction(state,sellEnergy));
+  takeFlight(state);
   assert.equal(state.current, 0);
 });
 
 test('Passen überspringt weitere Züge nur bis zum nächsten Rundenbeginn', () => {
   const state = game();
   assert.ok(finishPlayerRound(state));
-  assert.ok(beginAction(state,sellEnergy));
+  takeFlight(state);
   assert.equal(state.current, 1);
   assert.equal(state.turn, 2);
   assert.ok(finishPlayerRound(state));
@@ -117,7 +130,7 @@ test('Zwei leere Sektoren bilden eine verborgene Wurmlochverbindung', () => {
   assert.equal(exit.visited,false);
   assert.equal(state.offer.reward,'discovery');
   assert.ok(chooseCard(state,null));
-  assert.ok(beginAction(state,sellEnergy));
+  takeFlight(state);
   assert.equal(rocket.moves,1);
   const energy = state.players[0].balance.energy;
   assert.ok(beginAction(state,jump));
@@ -173,27 +186,13 @@ test('Ein Erkundungsflug findet sofort statt und bietet beim ersten Besuch eine 
   assert.equal(state.players[0].balance.energy,old - 1 + (state.tiles[action.to].kind === 'gas' ? 3 : 0));
 });
 
-test('Eine Kopie verbraucht Kultur und keinen normalen Zug', () => {
-  const state = game();
-  beginAction(state,{kind:'sell',resource:'energy',quantity:1});
-  assert.equal(state.current,1);
-  const player = state.players[1];
-  player.balance.culture = 2;
-  const copied = {kind:'sell',resource:'energy',quantity:1};
-  assert.ok(canCopy(state,copied));
-  assert.ok(beginAction(state,copied,true));
-  assert.equal(player.balance.culture,0);
-  assert.equal(state.current,1);
-  assert.equal(state.turn,1);
-  assert.equal(canCopy(state,copied),false);
-});
-
 test('Der erste Außenposten belohnt den Bau und eine volle Hand erlaubt einen Tausch', () => {
   const state = game();
   const [tile, second] = state.tiles.filter(tile => tile.kind === 'habitat');
   for (const field of [tile, second]) field.owner = 0;
   const player = state.players[0];
   player.balance.money = 3;
+  player.balance.culture = 2;
   assert.equal(handLimit,5);
   player.hand = ['reserve','yard','bastion','pact','evacuate'];
   assert.ok(beginAction(state,{kind:'outpost',tile:tile.id}));
@@ -203,7 +202,7 @@ test('Der erste Außenposten belohnt den Bau und eine volle Hand erlaubt einen T
   assert.equal(chooseCard(state,0,-1),false);
   assert.ok(chooseCard(state,0,1));
   assert.deepEqual(player.hand,['reserve','bastion','pact','evacuate',offered]);
-  assert.ok(beginAction(state,sellEnergy));
+  takeFlight(state);
   assert.ok(beginAction(state,{kind:'outpost',tile:second.id}));
   assert.equal(state.offer,undefined);
 });
@@ -241,9 +240,11 @@ test('Terraforming kostet Energie und Metall, pausiert unter Blockade und erhöh
   const player = state.players[0];
   const action = {kind:'terraform',tile:tile.id};
   const {energy,metal} = player.balance;
+  player.balance.culture = 0;
   assert.ok(beginAction(state,action));
   assert.equal(player.balance.energy,energy - 1);
   assert.equal(player.balance.metal,metal - 1);
+  assert.equal(player.balance.culture,0);
   assert.equal(tile.terraforming,0);
 
   state.units.push({id:99,owner:1,at:tile.id,kind:'ship',used:false,cargo:false});
@@ -263,7 +264,10 @@ test('Terraforming kostet Energie und Metall, pausiert unter Blockade und erhöh
   assert.equal(player.balance.metal,metal + 2);
 
   state.current = 0;
+  assert.equal(beginAction(state,action),false);
+  player.balance.culture = 2;
   assert.ok(beginAction(state,action));
+  assert.equal(player.balance.culture,0);
   assert.equal(roundIncomeForecast(state)[0].metal,2);
   endRound(state);
   assert.equal(tile.terraforming,2);
@@ -300,7 +304,9 @@ test('Produktionsgebäude liefern den Planetenbonus und verlieren Ertrag unter B
   const sites = [state.tiles[player.home], ...['gas','ore','habitat'].map(kind => state.tiles.find(tile => tile.kind === kind))];
   const [home, gas] = sites;
   const buildings = ['bank','plant','refinery','university'];
-  Object.assign(player.balance,{metal:8,money:4});
+  Object.assign(player.balance,{metal:8,money:4,culture:0});
+  assert.equal(beginAction(state,{kind:'buildProduction',tile:home.id,building:'bank'}),false);
+  player.balance.culture = 4;
   for (const tile of sites.slice(1)) Object.assign(tile,{owner:0,revealed:true,visited:true});
   assert.equal(beginAction(state,{kind:'buildProduction',tile:gas.id,building:'plant'}),false);
   for (const tile of sites.slice(1)) tile.outpost = true;
@@ -313,6 +319,7 @@ test('Produktionsgebäude liefern den Planetenbonus und verlieren Ertrag unter B
     assert.deepEqual(tile.production,[buildings[index]]);
     assert.equal(beginAction(state,action),false);
   }
+  assert.equal(player.balance.culture,0);
   assert.equal(productionYield(home,'plant'),1);
   for (const [resource, value] of Object.entries(roundIncomeForecast(state)[0])) {
     assert.equal(value,base[resource] + 2);
@@ -390,7 +397,7 @@ test('Ein Bodenangriff braucht freien Orbit und setzt bei nur noch drei Welten d
   assert.equal(state.colonyCaptures,1);
   assert.equal(state.offer.reward,'conquest');
   assert.ok(chooseCard(state,null));
-  assert.ok(beginAction(state,sellEnergy));
+  takeFlight(state);
   const next = worlds(state,1,1,coronationWorlds)[0];
   state.players[0].balance.energy = 2;
   Object.assign(rocket,{at:next.id,cargo:true});
@@ -461,7 +468,7 @@ test('Ein Gleichstand lässt beide Schiffe stehen, der nächste höhere Wurf erm
   assert.equal(state.lastBattle.tied,true);
 
   state.units.push({...attacker,id:101,moves:1});
-  assert.ok(beginAction(state,sellEnergy));
+  takeFlight(state);
   attacker.moves = 1;
   assert.deepEqual(battleStrength(state,fly),{attack:3,defense:2});
   state.rng = 5;
@@ -491,14 +498,12 @@ test('Ein Landungsbefehl verändert die Kampfstärke nur mit der passenden Handk
 test('Eine alte, noch nicht ausgeführte Würfelaktion lässt sich nach dem Laden neu wählen', () => {
   const state = game();
   const player = state.players[0];
-  player.copied = true;
   const action = available(state).find(action => action.kind === 'fly' && !action.carry);
   const energy = player.balance.energy;
   const culture = player.balance.culture;
   state.pending = {action,bonus:true};
   restoreCampaign(state);
   assert.equal(state.pending,undefined);
-  assert.equal(player.copied,false);
   assert.equal(player.balance.energy,energy);
   assert.equal(player.balance.culture,culture + 2);
   assert.ok(beginAction(state,action));
@@ -514,7 +519,7 @@ test('Asteroiden liefern genau einmal drei Metall', () => {
   assert.equal(state.units[0].moves,1);
   assert.equal(state.players[0].balance.metal,metal + 3);
   assert.equal(tile.kind,'void');
-  assert.ok(beginAction(state,sellEnergy));
+  takeFlight(state);
   assert.equal(beginAction(state,mine),false);
 });
 
@@ -529,15 +534,15 @@ test('Heimatwerft und Planetenwerft bauen Kampfschiffe, Spezialtruppen können a
     move.kind === buildAtHome.kind && move.tile === buildAtHome.tile));
   assert.equal(available(state).some(move => move.kind === buildAtHome.kind && move.tile === buildAtHome.tile),false);
   assert.equal(beginAction(state,buildAtHome),false);
-  Object.assign(player.balance,{energy:10,metal:10,money:10});
+  Object.assign(player.balance,{energy:10,metal:10,money:10,culture:2});
   assert.ok(available(state).some(move => move.kind === 'ship' && move.tile === home.id));
   assert.equal(beginAction(state,{kind:'ship',tile:planet.id}),false);
   assert.ok(beginAction(state,{kind:'shipyard',tile:planet.id}));
-  assert.ok(beginAction(state,sellEnergy));
+  takeFlight(state);
   assert.ok(beginAction(state,{kind:'ship',tile:planet.id}));
   const ship = state.units.find(unit => unit.owner === 0 && unit.kind === 'ship');
   assert.equal(ship.moves,0);
-  assert.ok(beginAction(state,{kind:'sell',resource:'energy',quantity:1}));
+  takeFlight(state);
   assert.ok(beginAction(state,{kind:'troop',tile:home.id,troop:'tank'}));
   assert.equal(troopCount(home,'tank'),1);
   endRound(state);
@@ -567,7 +572,7 @@ test('Technologien werden bezahlt und aus der Hand am passenden Ziel installiert
   assert.deepEqual(player.hand,['refinery']);
   assert.deepEqual([player.balance.metal,player.balance.money],[0,0]);
   assert.equal(state.turnsPlayed,1);
-  assert.ok(beginAction(state,sellEnergy));
+  takeFlight(state);
   assert.ok(!available(state,{showUnaffordableConstruction:true}).some(action => action.kind === 'tech' && action.tile === gas.id));
   const energy = player.balance.energy;
   assert.ok(beginAction(state,{kind:'harvest',tile:gas.id}));
@@ -584,7 +589,7 @@ test('Orbitalbastionen verteidigen Raumstationen und gehen mit ihnen verloren', 
   Object.assign(player.balance,{metal:4,money:3});
   assert.ok(beginAction(state,{kind:'station',tile:tile.id}));
   assert.equal(tile.stationOwner,0);
-  assert.ok(beginAction(state,sellEnergy));
+  takeFlight(state);
   assert.ok(!available(state,{showUnaffordableConstruction:true}).some(action =>
     action.kind === 'tech' && action.tile === tile.id && action.card !== 'bastion'));
   assert.ok(beginAction(state,{kind:'tech',tile:tile.id,card:'bastion'}));
@@ -618,7 +623,7 @@ test('Bombardierung entfernt eine Terraforming-Stufe und nutzt die Schiffsaktion
   assert.ok(beginAction(state,target));
   assert.equal(tile.terraforming,terraformRequirement(tile) - 1);
   assert.equal(state.imperator,null);
-  assert.ok(beginAction(state,sellEnergy));
+  takeFlight(state);
   assert.equal(beginAction(state,{...target,target:'bunker'}),false);
   ship.moves = 1;
   assert.ok(beginAction(state,{...target,target:'production:bank'}));
