@@ -1,5 +1,5 @@
-import { Component, computed, input } from '@angular/core';
-import { cards, starts } from './campaign-data';
+import { Component, computed, input, output } from '@angular/core';
+import { cards, resourceNames, starts } from './campaign-data';
 import type { Card, StartCard } from './campaign-data';
 import { Amount, Icon } from './graphics';
 
@@ -23,11 +23,21 @@ const maneuverIcons: Record<Card, string> = {
       <span class="card-masthead">
         <orbita-icon [name]="card.icon" />
         <span>{{ card.type }}</span>
-        <span aria-hidden="true">✦</span>
+        @if (card.exchange) {
+          @if (exchangeMode() !== 'symbol') {
+            <button type="button" class="exchange-corner" [disabled]="exchangeMode() === 'disabled'"
+              [attr.aria-label]="card.name + ' gegen 1 ' + resourceNames[card.exchange] + ' tauschen'"
+              [title]="'Tauschen · +1 ' + resourceNames[card.exchange]" (click)="redeem.emit()">
+              <orbita-icon [name]="card.exchange" />
+            </button>
+          } @else { <orbita-icon [name]="card.exchange" /> }
+        }
+        @else { <span aria-hidden="true">✦</span> }
       </span>
       <span class="card-illustration" aria-hidden="true" [style.background-position]="position()"></span>
       <span class="card-rules">
         <strong>{{ card.name }}</strong>
+        @if (card.science) { <small>{{ card.science }}</small> }
         <span>{{ card.text }}</span>
       </span>
       <span class="card-imprint">
@@ -46,17 +56,21 @@ const maneuverIcons: Record<Card, string> = {
 })
 export class PlayingCard {
   readonly id = input.required<CardId>();
+  readonly exchangeMode = input<'symbol' | 'enabled' | 'disabled'>('symbol');
+  readonly redeem = output<void>();
+  protected readonly resourceNames = resourceNames;
 
   protected readonly face = computed(() => {
     const id = this.id();
     if (Object.hasOwn(starts, id)) {
-      return { ...starts[id as StartCard], type: 'Startkarte', kind: 'starting', cost: null };
+      return { ...starts[id as StartCard], type: 'Startkarte', kind: 'starting', cost: null, exchange:null, science:null };
     }
     const card = cards[id as Card];
     return {
       ...card,
       type: card.kind === 'tech' ? 'Technologie' : 'Manöver',
       icon: maneuverIcons[id as Card],
+      science: card.kind === 'tech' ? card.science : null,
       cost: card.kind === 'tech' ? card : null
     };
   });

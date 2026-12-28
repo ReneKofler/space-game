@@ -66,6 +66,24 @@
   margin: auto 0;
 }
 
+.exchange-corner {
+  display: grid; place-items: center;
+  flex: 0 0 26px; min-height: 23px;
+  padding: 0;
+  border: 1px solid color-mix(in srgb,var(--card-ink) 24%,var(--card-paper));
+  border-radius: 7px;
+  background: color-mix(in srgb,var(--card-paper) 72%,white);
+  color: var(--card-ink);
+}
+.exchange-corner orbita-icon {
+  filter: drop-shadow(0 1px 0 color-mix(in srgb,var(--card-ink) 55%,transparent));
+}
+.exchange-corner:not(:disabled):hover {
+  background: color-mix(in srgb,var(--card-paper) 68%,var(--card-edge));
+  border-color: var(--card-ink);
+}
+.exchange-corner:focus-visible { outline: 2px solid var(--card-ink); outline-offset: 1px; }
+
 .card-illustration {
   display: block;
   aspect-ratio: 1;

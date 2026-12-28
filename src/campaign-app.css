@@ -26,11 +26,11 @@
 .bot-toggle { --icon-size: 15px; }
 .bot-toggle[aria-pressed="true"], .map-tools [aria-pressed="true"] { border-color: #ffce6d; color: #ffdc92; }
 .battle-report {
-  grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px;
-  color: #bcccdf; font-size: 12px;
+  grid-column: 1 / -1; justify-self: start; flex-wrap: wrap; gap: 4px 10px;
+  padding: 4px 8px; border: 1px solid #536e9a6e; border-radius: 6px; color: #bcccdf; font-size: 12px;
 }
+.battle-report:hover { background: #192941; }
 .battle-report b { color: #f9d690; }
-.battle-die { display: inline-grid; place-items: center; min-width: 18px; min-height: 18px; border-radius: 4px; background: #e8dfcb; color: #14213a; }
 .empire-status { position: relative; font-size: 12px; }
 .empire-status summary {
   align-content: center; min-height: 34px; padding: 0 8px; border: 1px solid #bd944c6e;
@@ -90,11 +90,121 @@
 .hex.home .hex-interior { background: radial-gradient(circle,color-mix(in srgb,var(--hex-color) 45%,#102746),#0b172a 80%); }
 .hex .surface { inset: 14%; opacity: .94; filter: drop-shadow(0 0 5px #000b); }
 .hex.wormhole .hex-interior { background: radial-gradient(circle, #4c326b, #161834 76%); }
-.wormhole-symbol { color: #e3c2ff; text-shadow: 0 0 10px #ba73fc; line-height: 1; }
-.hex .wormhole-symbol { position: relative; font-size: clamp(16px, 3vw, 32px); }
-.asteroid-mark, .station-mark { color: #cfdae8; --icon-size: clamp(16px, 3vw, 31px); }
-.station-mark { color: var(--hex-color); --icon-size: clamp(18px, 3.2vw, 36px); }
-.station-preview { color: #b6d5f6; --icon-size: clamp(36px, 10vw, 60px); }
+.sector-art {
+  display: inline-block; vertical-align: middle; width: 24px; aspect-ratio: 1;
+  background: url('/assets/sector-illustrations.png') no-repeat;
+  background-size: 300% 300%; pointer-events: none;
+}
+.hex .sector-art { width: 100%; filter: drop-shadow(0 2px 4px #0009); }
+.world-preview-art .sector-art { width: 100%; }
+.hex .dwarf-art, .world-preview-art .dwarf-art { position: relative; width: 65%; transform: translateX(-8%); }
+.dwarf-art::after {
+  content: ''; position: absolute; width: 26%; aspect-ratio: 1;
+  top: 14%; left: 91%;
+  background: url('../assets/planets.png') 100% 100% / 300% 200% no-repeat;
+  filter: grayscale(1) brightness(.93);
+}
+
+.setup-page {
+  --setup-gutter: clamp(8px,2vw,28px);
+  min-height: calc(100svh - clamp(72px,9vh,94px));
+}
+.setup-form {
+  display: grid; flex: 1; grid-template-rows: auto minmax(min-content,1fr) auto;
+  gap: 10px; padding: 10px var(--setup-gutter) 0;
+}
+.setup-seats { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; }
+.setup-seat {
+  display: grid; gap: 10px; min-width: 0; padding: clamp(8px,2vw,16px);
+  border: 1px solid var(--line); border-radius: 12px; background: #101d31;
+}
+.setup-seat h2 { font-size: 1rem; color: var(--seat-color); }
+.setup-race-field { display: grid; min-width: 0; gap: 4px; font-size: 13px; color: #c6d6ee; }
+.setup-pick-seat { height: auto; min-height: 34px; justify-content: flex-start; padding: 4px 10px; overflow-wrap: anywhere; text-align: left; }
+.setup-pick-seat[aria-pressed="true"] { border-color: var(--seat-color); background: #22354e; }
+.setup-footer {
+  position: sticky; bottom: 0; z-index: 1; display: grid; grid-template-columns: minmax(0, 170px) 1fr auto;
+  align-items: end; gap: 12px; padding: 12px var(--setup-gutter) max(12px, env(safe-area-inset-bottom));
+  margin-inline: calc(-1 * var(--setup-gutter)); border-top: 1px solid var(--line); background: #101d31;
+}
+.setup-footer .setup-seed { grid-template-columns: minmax(0,1fr); }
+.setup-footer .primary { grid-column: -2 / -1; grid-row: 1; }
+.setup-footer p { align-self: center; margin: 0; font-size: .8rem; color: #bdd2e7; }
+.race-picker { display: grid; min-width: 0; margin: 0; padding: 0; border: 0; }
+.race-picker legend { padding: 0 0 .7rem; font-size: clamp(1.05rem,2vw,1.35rem); font-weight: 700; overflow-wrap: anywhere; max-width: 100%; }
+.race-grid {
+  display: grid; grid-template-columns: repeat(4,minmax(0,1fr));
+  grid-auto-rows: minmax(124px,1fr); gap: clamp(6px,1vw,12px);
+}
+.race-card { position: relative; min-width: 0; }
+.race-option {
+  display: grid; grid-template-rows: minmax(0,1fr) auto; align-items: stretch; justify-content: stretch;
+  position: absolute; inset: 0; width: 100%; gap: 0; padding: 0; text-align: left;
+  border: 1px solid #3c5371; border-radius: 10px; background: #101d31; overflow: hidden;
+}
+.race-option:hover { border-color: #95b9de; background: #152840; }
+.race-option[aria-pressed="true"] { border-color: #ffc97d; box-shadow: 0 0 0 1px #ffc97d; }
+.race-option[aria-pressed="true"] strong { color: #ffda92; }
+.race-option strong {
+  display: flex; align-items: center; min-height: 42px; padding: 4px 44px 4px 9px;
+  font-size: clamp(.86rem,1.5vw,1.08rem); overflow-wrap: anywhere;
+}
+.race-picture {
+  display: grid; place-items: center; min-height: 0; container-type: size; overflow: hidden;
+  background: radial-gradient(ellipse at 50% 70%,#254568,#0b1528 82%);
+}
+.race-picture .race-portrait { width: min(100cqw, 100cqh); border-radius: 0; }
+.race-details-button {
+  position: absolute; right: 3px; bottom: 3px; width: 37px; height: 36px;
+  border: 1px solid #7092bc65; border-radius: 7px; color: #d3e2f6; background: #07152a;
+}
+.race-details-button:hover { border-color: #93b7e5; background: #21354d; }
+.race-details-button span {
+  display: grid; place-items: center; width: 16px; height: 16px; border: 1px solid currentColor;
+  border-radius: 50%; font: 700 11px/1 system-ui,sans-serif;
+}
+.race-portrait { display: block; width: 100%; aspect-ratio: 1; background: #142638 url('/assets/alienrassen.png') no-repeat;
+  background-size: 400% 200%; border-radius: .32rem; }
+.race-profile { display: grid; grid-template-columns: clamp(52px, 11vw, 88px) minmax(0,1fr); gap: .8rem; align-items: start; }
+.race-profile h3 { margin-top: 0; }
+.race-profile { margin-block: 12px 16px; }
+.race-profile p { margin-block: 4px; }
+.setup-race-profile { grid-template-columns: minmax(75px,42%) minmax(0,1fr); }
+.setup-race-profile dl { margin: 0 0 14px; }
+.setup-race-profile dt { color: var(--muted); font-size: 13px; }
+.setup-race-profile dd { margin: 0 0 6px; }
+@media (min-width: 900px) {
+  .setup-form { gap: 10px; padding-top: 10px; }
+  .setup-seat { gap: 6px; padding: 8px 12px; }
+  .setup-footer { padding-block: 6px max(6px, env(safe-area-inset-bottom)); }
+  .setup-footer .setup-seed label { grid-template-columns: auto minmax(0, 1fr); align-items: center; }
+  .race-picker legend { padding-bottom: 6px; line-height: 1.25; }
+}
+@media (max-width: 899px) {
+  .campaign-nav:has([aria-current="page"]) { height: 48px; }
+  .setup-page { min-height: calc(100svh - 48px); }
+  .setup-form { gap: 8px; padding-top: 8px; }
+  .setup-seats { gap: 7px; }
+  .setup-seat { gap: 3px; padding: 5px; }
+  .setup-seat .fields { grid-template-columns: minmax(0,1fr); gap: 4px; }
+  .setup-seat .fields label, .setup-race-field {
+    grid-template-columns: minmax(0,4.9em) minmax(0,1fr);
+    align-items: center; gap: 3px; font-size: .73rem;
+  }
+  .setup-seat .fields select { min-height: 32px; padding: 3px; }
+  .setup-pick-seat { height: auto; min-height: 32px; padding: 3px 6px; font-size: .78rem; }
+  .race-picker legend { line-height: 1.25; padding-bottom: 5px; }
+  .race-grid { grid-template-columns: repeat(2,minmax(0,1fr)); grid-auto-rows: minmax(99px,1fr); gap: 6px; }
+  .setup-footer { padding-block: 5px max(5px, env(safe-area-inset-bottom)); }
+  .setup-footer .setup-seed label { grid-template-columns: auto minmax(0,1fr); align-items: center; }
+  .setup-footer .primary { height: 38px; }
+}
+@media (max-width: 520px) {
+  .setup-form { gap: 6px; padding-top: 6px; }
+  .race-grid { gap: 5px; }
+  .setup-footer { grid-template-columns: minmax(0,1fr) auto; gap: 3px 10px; }
+  .setup-footer p { grid-row: 2; grid-column: 1 / -1; }
+}
 .imperial-crown, .world-structure, .map-units { position: absolute; background: #071323ed; color: #edf4ff; }
 .imperial-crown {
   top: 16%; padding: 1px 4px; border-radius: 5px; color: #ffda90;
@@ -111,11 +221,22 @@
 }
 .unit-marker { display: flex; align-items: center; gap: 2px; }
 .unit-marker span { color: #edf4ff; }
-.map-caption { margin-top: 6px; color: #b6c8e4; font-size: 12px; text-align: center; }
-.discover-key {
-  display: inline-block; width: 10px; height: 8px; border: 1px solid #6bc9d9;
-  border-radius: 2px; margin-right: 3px;
+.flight-handle { cursor: grab; touch-action: none; user-select: none; padding: 3px; margin: -2px; }
+.flying { cursor: grabbing; user-select: none; }
+.hex.flight-target { background: #65e2de; }
+.hex.flight-hover { background: #ffce6d; }
+.hex.flight-hover .hex-interior { background: radial-gradient(circle,#51573e,#152944 80%); }
+.flight-ghost {
+  position: absolute; z-index: 3; transform: translate(-50%,-50%); pointer-events: none;
+  display: grid; place-items: center; border: 1px solid currentColor; border-radius: 50%;
+  width: 31px; height: 31px; background: #101d31; --icon-size: 19px;
 }
+.flight-touch-hint { display: none; }
+@media (pointer: coarse) {
+  .flight-mouse-hint { display: none; }
+  .flight-touch-hint { display: inline; }
+}
+.map-caption { margin-top: 6px; color: #b6c8e4; font-size: 12px; text-align: center; }
 
 .board-action-overlay {
   position: absolute; inset: 0; z-index: 3; display: grid;
@@ -163,6 +284,20 @@
 .planet-buildings ul { display: grid; gap: 4px; padding: 0; margin: 0; list-style: none; }
 .planet-buildings ul:empty { display: none; }
 .production h3 { margin-bottom: 5px; font-size: 15px; }
+.planet-surface {
+  display: grid; gap: 8px; padding: 10px 12px; border: 1px solid #536e9a6e; border-radius: 12px;
+  background: radial-gradient(ellipse at 50% 130%, #518385, transparent 75%), linear-gradient(155deg,#173842,#102137 75%);
+}
+.planet-surface h3 { font-size: 15px; }
+.surface-sites { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 6px; align-items: center; }
+.surface-site {
+  display: grid; justify-items: center; align-content: center; gap: 4px; min-height: 65px; padding: 3px;
+  border: 1px dashed #88bdca; border-radius: 10px; background: #0b1c2fbf;
+  color: #d3ecf2; font-size: 11px; --icon-size: 17px;
+}
+.surface-site[aria-pressed="true"] { border-style: solid; border-color: #ffda92; color: #ffe4a3; }
+.surface-site.occupied { opacity: 1; border-style: solid; background: #1d4350; }
+.surface-site span { overflow-wrap: anywhere; }
 .production-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
 .production-tile {
   display: grid; align-content: start; gap: 4px; padding: 8px; border: 1px solid var(--line); border-radius: 8px;
@@ -185,6 +320,7 @@
   background: #111f37; border: 1px solid #536e9a43; border-radius: 9px; font-size: 15px; }
 .move-list { display: grid; gap: 6px; overflow-y: auto; padding: 2px; }
 .move-list { max-height: 245px; }
+.civic-list { max-height: none; }
 .market, .market-resource, .market-offer { display: grid; gap: 5px; }
 .market-resource h3 { display: flex; align-items: center; gap: 4px; font-size: 13px; --icon-size: 14px; }
 .market-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; align-items: start; }
@@ -200,8 +336,6 @@
 .terraform-action { width: 100%; }
 .move-shortfall { display: block; color: #ffce8c; font-size: 11px; }
 .move-cost { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
-.pact-label { color: #d8c6f8; font-size: 12px; display: grid; gap: 3px; margin-bottom: 7px; }
-.pact-label select { min-width: 0; }
 .mini { height: 33px; font-size: 12px; padding-inline: 9px; }
 .battle-preview { display: block; color: #b6c8e7; font-size: 12px; }
 .reward-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
@@ -218,6 +352,12 @@
   background: linear-gradient(135deg,color-mix(in srgb,var(--color) 12%,#111c31),#0a1427 65%);
 }
 .crew.active { border-color: var(--color); }
+.crew-portrait {
+  display: none; grid-area: portrait; place-items: center; container-type: size; overflow: hidden;
+  border-radius: 6px; border-bottom: 1px solid color-mix(in srgb,var(--color) 36%,transparent);
+  background: radial-gradient(ellipse at 50% 85%,color-mix(in srgb,var(--color) 22%,#182946),#091425 84%);
+}
+.crew-portrait .race-portrait { width: min(100cqw,100cqh); border-radius: 0; }
 .crew-identity { grid-area: identity; display: flex; align-items: baseline; gap: 5px; min-width: 0; font-size: 13px; color: var(--color); }
 .crew-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .crew-pilot, .round-done { font-size: 10px; color: #c1d0e7; white-space: nowrap; }
@@ -227,7 +367,13 @@
   background: #070f227d; color: #d3e2f6; --icon-size: 17px;
 }
 .crew-tools button:hover { border-color: var(--color); color: #fff; background: #21354d; }
+.crew-tools button:last-child { color: #caa3ff; }
 .holdings { grid-area: holdings; display: flex; flex-wrap: wrap; gap: 2px 6px; font-size: 13px; }
+.fleet-move-meter {
+  display: inline-flex; align-items: center; gap: 3px; white-space: nowrap;
+  color: #d3e2f6; font-weight: 700; font-variant-numeric: tabular-nums; --icon-size: 15px;
+}
+.fleet-move-meter orbita-icon { color: #9fcaf0; }
 .log-list {
   list-style: none; margin: 12px 0 0; padding: 0 4px; max-height: min(65svh, 32rem);
   overflow: auto; overscroll-behavior: contain; scrollbar-width: thin;
@@ -252,6 +398,30 @@ dialog { width: min(530px,95vw); }
 }
 .fullscreen-heading h2 { margin-right: 54px; }
 .fullscreen-body { padding: 0 var(--fullscreen-gutter) 24px; }
+.rulebook .rulebook-lead { color: #e2ebfb; font-size: 17px; }
+.rulebook-index { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 20px; }
+.rulebook-index a {
+  display: inline-flex; align-items: center; min-height: 34px; padding: 4px 10px;
+  border: 1px solid var(--line); border-radius: 7px; color: #d3e2f6; background: #152440;
+  font-size: 13px; text-decoration: none;
+}
+.rulebook-index a:hover, .rulebook-index a:focus-visible { color: #ffe2a6; border-color: #bd944c; }
+.rulebook-step, .rulebook-reference {
+  padding: 20px 0; border-top: 1px solid var(--line); scroll-margin-top: 78px;
+}
+.rulebook-step { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, .9fr); align-items: start; gap: 22px; }
+.rulebook-step h3, .rulebook-reference h3 { margin: 0 0 10px; font-size: 20px; line-height: 1.15; }
+.rulebook figure { margin: 0; }
+.rulebook-figures { display: grid; gap: 12px; }
+.rulebook-races th, .rulebook-races td { vertical-align: top; text-align: left; }
+.rulebook-races td:last-child { padding-left: 8px; }
+.rulebook figure img { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: 10px; }
+.rulebook figcaption { margin-top: 7px; color: #adc1dd; font-size: 13px; }
+.rulebook h3 + p { margin-top: 0; }
+.rulebook ol, .rulebook-reference ul {
+  display: grid; gap: 9px; margin: 10px 0 12px; padding-left: 20px; color: #becee5; font-size: 15px; line-height: 1.45;
+}
+.rulebook li b { color: #f6f7ff; }
 .resource-guide { display: grid; gap: 9px; margin: 0; padding: 0; list-style: none; }
 .resource-guide li { display: flex; gap: 8px; align-items: flex-start; color: #becee5; font-size: 15px; --icon-size: 16px; }
 .resource-guide orbita-icon { display: inline-flex; margin-top: 2px; }
@@ -297,9 +467,14 @@ dialog { width: min(530px,95vw); }
   font: inherit; color: #edf4ff; border: 1px solid #667fa765; border-radius: 8px; padding: 7px 8px;
   background: #101e35; min-width: 0; width: 100%;
 }
-.seat-field { border-left: 3px solid var(--color); padding-left: 8px; }
 .check { display: flex; align-items: center; gap: 7px; }
 .sim-results { margin-top: 14px; }
+.sim-race { display: flex; align-items: center; gap: 8px; }
+.sim-race .race-portrait { flex: 0 0 34px; width: 34px; }
+.sim-pairings { margin-block: 14px; }
+.sim-pairings summary { cursor: pointer; font-weight: 700; }
+.sim-pairings th { text-align: left; }
+.sim-pairings td { text-align: center; }
 .sim-progress { display: grid; gap: 5px; color: #f9d181; font-size: 14px; }
 progress { width: 100%; height: 8px; accent-color: #ffd075; }
 table { width: 100%; border-collapse: collapse; font-size: 13px; }
@@ -314,6 +489,10 @@ th:last-child,td:last-child { text-align: right; }
   .crew { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: 'identity tools' 'holdings holdings'; }
   .crew-tools button { width: 30px; height: 30px; }
 }
+@media (min-width: 1061px) and (min-height: 1000px) {
+  .crew:has(.crew-portrait) { grid-template-areas: 'portrait portrait portrait' 'identity holdings tools'; }
+  .crew-portrait { display: grid; height: clamp(88px,calc(100svh - 905px),136px); margin: 0 0 3px -4px; }
+}
 @media (max-width: 920px) {
   .campaign-nav nav { gap: 8px; }
 }
@@ -326,6 +505,8 @@ th:last-child,td:last-child { text-align: right; }
   .hand-grid { grid-template-columns: repeat(2, var(--card-width)); }
 }
 @media (max-width: 680px) {
+  .rulebook-step { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .rulebook figure { max-width: 420px; }
   .campaign { padding-inline: 10px; }
   .campaign-nav { gap: 6px; }
   .campaign-nav nav { gap: 3px; }
@@ -340,11 +521,25 @@ th:last-child,td:last-child { text-align: right; }
   .unit-marker { display: grid; justify-items: center; gap: 0; }
   .map-caption { font-size: 11px; }
   .crew-pilot { display: none; }
+  .crew-tools { gap: 3px; }
+  .crew-tools button { width: 27px; height: 28px; }
   .fleet-summary div { flex-wrap: wrap; }
   .holdings { font-size: 12px; column-gap: 5px; }
   .card-dialog { padding: 14px; }
   .hex-interior { inset: 1.5px; }
   .phase { font-size: 10px; }
+}
+@media (max-width: 520px) and (min-height: 740px) and (max-aspect-ratio: 3/5) {
+  .campaign { min-height: calc(100svh - 62px); padding: 6px 6px max(6px,env(safe-area-inset-bottom)); }
+  .sector-map { display: flex; flex: 1; flex-direction: column; padding-inline: 5px; }
+  .map-layout { display: flex; flex: 1; flex-direction: column; }
+  .map-layout .hex-board { flex: 0 0 auto; margin-block: auto; }
+  .map-footer { padding-top: 5px; }
+  .map-caption { padding-bottom: 5px; }
+  .crew:has(.crew-portrait) { grid-template-areas: 'portrait portrait' 'identity tools' 'holdings holdings'; }
+  .crew-portrait {
+    display: grid; height: clamp(62px,calc(100svh - 91vw - 295px),210px); margin: 0 0 3px -4px;
+  }
 }
 @media (max-width: 370px) {
   .campaign-nav .brand { margin-right: auto; }

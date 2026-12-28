@@ -1,9 +1,11 @@
 import { cards } from './campaign-data.ts';
-import type { Card, StartCard } from './campaign-data.ts';
+import type { Card } from './campaign-data.ts';
+import { raceIds } from './races.ts';
+import type { Race } from './races.ts';
 import {
-  actionTile, available, battleStrength, beginAction, chooseCard, distance, findUnit, handLimit,
-  coronationWorlds, finishPlayerRound, isBlockaded, isColony, newCampaign, playerCount, playReserve,
-  productionBuildings, productionYield, random, terraformRequirement, troopAdvantage, troopCount, troopKinds
+  actionTile, available, battleStrength, beginAction, buyFleetMove, canFoundHabitat, chooseCard, civicLaws, distance, exchangeCard, findUnit, fleetMoveCulture, handLimit,
+  coronationWorlds, finishPlayerRound, isBlockaded, isColony, marketQuote, newCampaign, playerCount, playMarketCredit, playReserve,
+  productionBuildings, productionYield, random, rocketMovesRemaining, terraformRequirement, troopAdvantage, troopCount, troopKinds
 } from './campaign.ts';
 import type { Action, CampaignState, Seat, Strategy, Tile, Unit } from './campaign.ts';
 
@@ -23,6 +25,7 @@ function toward(from: Tile, to: Tile, fields: Tile[]) {
 
 function botScore(state: CampaignState, action: Action, strategy: Strategy, own: Unit[], fighters: Unit[]) {
   const player = state.players[state.current];
+  const voidSettler = player.race === 'lights';
   const balance = player.balance;
   const id = actionTile(state, action);
   const tile = id === undefined ? undefined : state.tiles[id];
@@ -33,6 +36,8 @@ function botScore(state: CampaignState, action: Action, strategy: Strategy, own:
   const orbitSafe = (field: Tile) => !fleets.some(unit => unit.at === field.id);
   const freeOre = targets(state,'ore').filter(field => field.owner === null);
   const freeHabitat = targets(state,'habitat').filter(field => field.owner === null);
+  const cultureSources = state.tiles.filter(field => field.revealed && field.feature === 'dwarf' &&
+    !player.harvested.includes(field.id) && orbitSafe(field));
   const readyTransport = own.some(unit => unit.cargo);
   const crown = state.imperator?.player;
   const colonyCount = territory.filter(isColony).length;
@@ -44,9 +49,10 @@ function botScore(state: CampaignState, action: Action, strategy: Strategy, own:
     (isColony(field) || field.terraformPending));
   switch (action.kind) {
     case 'buy': {
-      if (action.resource === 'energy') return balance.energy < 2 && balance.money > 6 ? 21 : -3;
-      if (action.resource === 'metal') return balance.metal < 3 && balance.money >= 3 + action.quantity * 2 ? 15 + action.quantity : -5;
-      return balance.culture < 2 && balance.money >= 3 && (projects.length > 0 ||
+      const {buy} = marketQuote(state,action.resource);
+      if (action.resource === 'energy') return balance.energy < 2 && balance.money >= 4 + buy ? 21 : -3;
+      if (action.resource === 'metal') return balance.metal < 3 && balance.money >= 3 + buy ? 15 + action.quantity : -5;
+      return balance.culture < (voidSettler ? 3 : 2) && balance.money >= 1 + buy && (projects.length > 0 ||
         !territory.some(field => field.production?.includes('university'))) ? 21 : -12;
     }
     case 'sell': {
@@ -65,15 +71,19 @@ function botScore(state: CampaignState, action: Action, strategy: Strategy, own:
     }
     case 'ship': return fighters.length ? 4 : (ownBlockades.length ? 41 :
       crown !== undefined && crown !== state.current ? 31 :
-      rivals.length ? 23 : 8) - interest;
+      rivals.length ? 23 : balance.money >= 6 ? 14 : 8) - interest -
+      (action.shipClass === 'fighter' ? 0 : action.shipClass === 'destroyer' ? 2 : 1);
     case 'rocket': return own.filter(unit => unit.kind === 'rocket').length < 2 ? 24 :
       territory.length > 3 && !readyTransport ? 8 : 1;
     case 'outpost': return terraformRequirement(tile!) ? 25 + interest + expansion +
       (tile!.kind === 'habitat' ? 3 : balance.metal < 3 ? 5 : 0) : 5 + interest;
+    case 'habitat': return 30 + expansion - projects.length * 7;
     case 'terraform': return 30 + interest + expansion + (tile!.kind === 'habitat' ? 4 : 0) +
       (colonyCount >= coronationWorlds - 1 ? 4 : 0);
     case 'mine': return balance.metal < 5 ? 29 : 16;
     case 'station': return fighters.length && rivals.some(field => distance(field,tile!) <= 2) ? 12 : -7;
+    case 'upgradeStation': return fleets.some(ship => distance(state.tiles[ship.at],tile!) <= 2) ? 16 : 1;
+    case 'tribute': return 29;
     case 'shipyard': return !fighters.length && rivals.some(field => distance(field,tile!) <= 2) ? 16 : 1;
     case 'bunker': return isColony(tile!) && rivals.some(field => distance(field,tile!) <= 2) ? 16 : 3;
     case 'buildProduction': {
@@ -81,11 +91,14 @@ function botScore(state: CampaignState, action: Action, strategy: Strategy, own:
       const needsUniversity = action.building === 'university' &&
         !territory.some(field => field.production?.includes('university') && !isBlockaded(state,field));
       return 4 + interest + 4 * productionYield(tile!,action.building) + (balance[resource] < 4 ? 5 : 0) +
-        (needsUniversity ? 13 : 0);
+        (needsUniversity ? (voidSettler ? 23 : 13) : 0);
     }
-    case 'bombard': return action.target === 'terraform' ? 28 + priority(tile!) : 15 + priority(tile!);
+    case 'decree': return civicLaws[action.law].resource === 'culture' ? 23 : 15;
+    case 'research': return balance.culture >= 5 && player.hand.length < handLimit ? 15 : -9;
+    case 'bombard': return action.target === 'terraform' || action.target === 'suppress' ? 28 + priority(tile!) : 15 + priority(tile!);
     case 'tech': return (action.card === 'yard' ? 10 : 9) + interest;
     case 'harvest':
+      if (tile!.feature === 'dwarf') return balance.culture < 5 ? (voidSettler ? 33 : 23) : 9;
       if (tile!.kind === 'gas') return balance.energy < 4 ? 21 : balance.energy < 7 ? 14 : 4;
       if (tile!.kind === 'ore') return balance.metal < 3 ? 19 + interest : 5;
       return balance.culture < 4 ? 17 : 6;
@@ -113,6 +126,9 @@ function botScore(state: CampaignState, action: Action, strategy: Strategy, own:
       const incoming = own.filter(other => other.id !== unit.id && other.at === destination.id && other.kind === unit.kind).length;
       if (unit.kind === 'ship') {
         if (ownBlockades.includes(destination)) return 44 + expansion;
+        const nexus = state.tiles.find(field => field.feature === 'nexus' && state.nexusOwner !== state.current);
+        if (nexus?.id === destination.id) return 30 - armada;
+        if (nexus && !incoming && distance(from,nexus) > distance(destination,nexus)) return 19 - interest;
         const hostileColonies = rivals.filter(field => !own.some(ship => ship.kind === 'ship' && ship.at === field.id));
         const goal = ownBlockades.length ? ownBlockades : hostileColonies;
         const imperialTargets = goal.filter(field => field.owner === crown);
@@ -121,7 +137,7 @@ function botScore(state: CampaignState, action: Action, strategy: Strategy, own:
         return approach > 0 ? (ownBlockades.length ? 34 : imperialTargets.length ? 29 : 18) - incoming * 7 - interest : -6;
       }
       if (action.carry || unit.cargo) {
-        const rocketGoals = rivals.filter(orbitSafe);
+        const rocketGoals = rivals.filter(field => orbitSafe(field) && (!voidSettler || field.spaceHabitat));
         const assault = rocketGoals.includes(destination);
         const approach = toward(from, destination, rocketGoals);
         const score = (assault ? 29 + priority(destination) : approach > 0 ? 15 : -4) - interest;
@@ -130,6 +146,13 @@ function botScore(state: CampaignState, action: Action, strategy: Strategy, own:
         }
       }
       if (destination.kind === 'asteroid' && visible) return balance.metal < 5 ? 26 - incoming * 10 : 10 - incoming * 10;
+      if (voidSettler) {
+        if (cultureSources.includes(destination)) return (balance.culture < 5 ? 34 : 18) - incoming * 10;
+        if (canFoundHabitat(destination)) {
+          return 22 - incoming * 8 + (visible ? 1 : 0) - projects.length * 4 +
+            toward(from,destination,cultureSources) * (balance.culture < 4 ? 7 : 0);
+        }
+      }
       if (!visible || !destination.visited) {
         const expansion = toward(from, destination, balance.metal < 3 ? freeOre : freeHabitat) * 2;
         return 10 + expansion + (crown === state.current ? 5 : 0) +
@@ -160,11 +183,20 @@ const cardValues: Record<Card, number> = {
 
 export function botTurn(state: CampaignState, strategy: Strategy) {
   if (state.winner !== null) return;
+  if (state.discarding) {
+    const hand = state.players[state.current].hand;
+    const worst = hand.reduce((index,card,i) => cardValues[card] < cardValues[hand[index]] ? i : index,0);
+    exchangeCard(state,worst);
+    return;
+  }
   if (!state.offer) {
     const player = state.players[state.current];
-    if (player.balance.energy < 4) playReserve(state);
+    const depleted = state.units.find(unit => unit.owner === state.current && unit.kind === 'rocket' && !unit.commissioning && !unit.moves);
+    if (depleted && player.balance.energy > 0) playReserve(state,depleted.id);
+    if (player.balance.money < 3) playMarketCredit(state);
     const troops = state.units.filter(unit => unit.owner === state.current);
     const fighters = troops.filter(unit => unit.kind === 'ship');
+    let triedFleetMove = false;
     for (;;) {
       const choices = available(state).map(action => {
         const battle = battleStrength(state, action);
@@ -173,13 +205,18 @@ export function botTurn(state: CampaignState, strategy: Strategy) {
       }).sort((a,b) => b.score - a.score);
       const choice = choices[0];
       if (!choice || choice.score < 6) {
+        if (!triedFleetMove && player.balance.culture >= fleetMoveCulture + 2 && player.balance.energy > 0) {
+          triedFleetMove = true;
+          const target = (rocketMovesRemaining(state,state.current) === 0 ? depleted : undefined) ??
+            fighters.find(ship => !ship.moves && !ship.commissioning);
+          if (target && buyFleetMove(state,target.id)) continue;
+        }
         finishPlayerRound(state);
         return;
       }
       const action = choice.action;
-      const pact = state.players.findIndex((other,index) => index !== state.current && other.balance.money <= player.balance.money);
-      beginAction(state,action,pact >= 0 ? pact : undefined);
-      if (action.kind !== 'buy' && action.kind !== 'sell') break;
+      beginAction(state,action);
+      if (action.kind !== 'buy' && action.kind !== 'sell' && action.kind !== 'tribute') break;
     }
   }
   if (state.offer) {
@@ -197,10 +234,16 @@ export function botTurn(state: CampaignState, strategy: Strategy) {
 }
 
 export type Statistic = { games: number; wins: number };
+type RacePair = readonly [Race,Race];
+export const racePairings = raceIds.flatMap((first,index) =>
+  raceIds.slice(index + 1).map(second => [first,second] as const));
+export const roundRobinGames = 2 * racePairings.length;
+
 export type Simulation = {
   finished: number; draws: number; totalRounds: number; captures: number; colonyCaptures: number; terraformStages: number;
   coronations: number; crownedGames: number; dethronements: number; reignTimeouts: number; blockedVictoryGames: number;
-  seats: Statistic[]; strategies: Record<Strategy, Statistic>; cards: Partial<Record<StartCard, Statistic>>;
+  seats: Statistic[]; strategies: Record<Strategy, Statistic>; races: Partial<Record<Race, Statistic>>;
+  pairings: { games: number; firstWins: number; secondWins: number }[];
 };
 
 export function simulationStats(): Simulation {
@@ -208,16 +251,35 @@ export function simulationStats(): Simulation {
     coronations: 0, crownedGames: 0, dethronements: 0, reignTimeouts: 0, blockedVictoryGames: 0,
     seats: Array.from({length:playerCount}, () => ({ games:0,wins:0 })),
     strategies: { balanced: {games:0,wins:0}, industry: {games:0,wins:0}, aggressive: {games:0,wins:0} },
-    cards: {} };
+    races: {},
+    pairings: racePairings.map(() => ({games:0,firstWins:0,secondWins:0})) };
 }
 
-export function simulateOne(stats: Simulation, seed: number, maxRounds: number, mixed = true) {
+export function simulateRoundRobinGame(stats: Simulation, seed: number, maxRounds: number, mixed: boolean) {
+  const seriesPair = Math.floor(stats.finished / 2);
+  const index = seriesPair % racePairings.length;
+  const [first,second] = racePairings[index];
+  const swapped = stats.finished % 2 === 1;
+  const lineup: RacePair = swapped ? [second,first] : [first,second];
+  const state = simulateOne(stats,(seed + Math.imul(seriesPair,19703)) >>> 0,maxRounds,mixed,lineup);
+  const tally = stats.pairings[index];
+  tally.games++;
+  if (state.winner !== null) {
+    if (state.players[state.winner].race === first) tally.firstWins++;
+    else tally.secondWins++;
+  }
+  return state;
+}
+
+export function simulateOne(stats: Simulation, seed: number, maxRounds: number, mixed = true, matchup?: RacePair) {
   const policies: Strategy[] = ['balanced','industry','aggressive'];
   // Rotate through all ordered pairs of bot strategies.
   const shift = stats.finished % policies.length;
   const direction = Math.floor(stats.finished / policies.length) % 2 === 0 ? 1 : 2;
   const seats: Seat[] = stats.seats.map((_,i) => ({
-    name: 'Bot ' + (i + 1), pilot: mixed ? policies[(i * direction + shift) % 3] : 'balanced'
+    name: 'Bot ' + (i + 1),
+    pilot: mixed ? policies[matchup ? Math.floor(stats.finished / 2) % policies.length : (i * direction + shift) % policies.length] : 'balanced',
+    race: matchup?.[i] ?? raceIds[(stats.finished + i * (1 + Math.floor(stats.finished / raceIds.length) % (raceIds.length - 1))) % raceIds.length]
   }));
   const state = newCampaign(seats,seed);
   while (state.round <= maxRounds && state.winner === null) {
@@ -228,7 +290,7 @@ export function simulateOne(stats: Simulation, seed: number, maxRounds: number, 
     const entries = [
       stats.seats[index],
       stats.strategies[player.pilot as Strategy],
-      ...player.startCards.map(card => stats.cards[card] ??= { games: 0, wins: 0 })
+      stats.races[player.race!] ??= { games: 0, wins: 0 }
     ];
     for (const entry of entries) { entry.games++; entry.wins += win; }
   }

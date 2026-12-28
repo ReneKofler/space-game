@@ -1,0 +1,33 @@
+:host { display: grid; gap: 12px; }
+.battle-heading h2 { font-size: clamp(20px, 4vw, 29px); }
+.battle-heading p, .battle-sides span, .battle-outcome small { color: #b6c8e4; font-size: 13px; }
+.battle-sides { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.battle-sides div { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+.battle-sides div:last-child { text-align: right; }
+.dice-pairs { display: grid; gap: 5px; }
+.dice-pair {
+  display: grid; grid-template-columns: 39px minmax(0, 1fr) 39px; align-items: center;
+  padding: 6px 8px; border: 1px solid #536e9a6e; border-radius: 9px; background: #101f37;
+}
+.combat-die, .no-die {
+  width: 36px; height: 36px; display: grid; place-items: center; justify-self: center;
+}
+.combat-die {
+  grid: repeat(3, 1fr) / repeat(3, 1fr); padding: 5px; border-radius: 7px;
+  background: #f0dfb8; color: #332419; box-shadow: inset 0 0 0 1px #fff9, 0 2px 3px #0007;
+}
+.combat-die.defender-die { background: #cde7fb; color: #17314b; }
+.combat-die i { width: 5px; height: 5px; border-radius: 50%; background: currentColor; }
+.no-die { color: #a4bbdb; }
+.rolling .combat-die { animation: toss .27s ease-in-out infinite alternate; }
+.rolling .defender-die { animation-delay: -.13s; }
+.pair-outcome { padding-inline: 5px; text-align: center; color: #b6c8e4; font-size: 12px; }
+.pair-outcome.hit { color: #ffda92; }
+.battle-outcome { min-height: 34px; display: grid; gap: 2px; font-size: 13px; }
+.battle-outcome b { color: #ffda92; }
+.battle-continue { width: 100%; }
+@keyframes toss {
+  from { transform: translateY(3px) rotate(-13deg); }
+  to { transform: translateY(-4px) rotate(13deg); }
+}
+@media (prefers-reduced-motion: reduce) { .rolling .combat-die { animation: none; } }
