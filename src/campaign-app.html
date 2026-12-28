@@ -63,8 +63,8 @@
 } @else {
 <main class="campaign">
   <section class="sector-map" aria-labelledby="map-title">
-    <div class="map-layout" [inert]="actionOpen()">
-      <div class="map-status">
+    <div class="map-layout">
+      <div class="map-status" [inert]="actionOpen()">
         <div class="overview">
           <div class="turn-status" [style.--color]="colors[state().current]">
             @if (state().winner !== null) {
@@ -173,6 +173,8 @@
         }
       </div>
       <h2 id="map-title" class="sr">Sternenkarte</h2>
+      <div class="map-play-area">
+      <div class="map-content" [class.concealed]="fieldPage()" [inert]="actionOpen()">
       @if (state().winner === null) {
         @if (!activeHuman() && paused()) {
           <p class="map-caption">Der Bot wartet. Tippe auf „Bots“, um fortzufahren.</p>
@@ -211,13 +213,15 @@
             [style.left.%]="coords.x" [style.top.%]="coords.y"
             [style.--hex-color]="holder === null ? '#486487' : colors[holder]"
             [attr.aria-label]="label" [title]="label"
-            aria-haspopup="dialog" (click)="selectField(field, $event)">
+            (click)="selectField(field, $event)">
             <span class="hex-interior">
               @if (field.revealed) {
                 @if (planetArt(field) >= 0) {
                   <span class="surface" [class]="'art' + planetArt(field)"></span>
                 } @else if (sectorArt(field); as art) {
-                  <span class="sector-art" [class.dwarf-art]="art === sectorPortraits.dwarf" [style.background-position]="art" aria-hidden="true"></span>
+                  <span class="sector-art" [class.dwarf-art]="art === sectorPortraits.dwarf"
+                    [class.debris-art]="field.asteroidDebris && art === sectorPortraits.asteroid"
+                    [style.background-position]="art" aria-hidden="true"></span>
                 }
                 @if (crownedHome) {
                   <span class="imperial-crown" aria-hidden="true">♛</span>
@@ -276,8 +280,9 @@
       </div>
     </div>
     @if (actionOpen()) {
-      <div class="board-action-overlay">
-        <section #actionModal class="board-action-dialog" role="dialog" aria-labelledby="action-title" tabindex="-1" (keydown.escape)="closeBoardDialog()">
+      <div class="board-action-overlay" [class.field-page]="fieldPage()">
+        <section #actionModal class="board-action-dialog" [attr.role]="fieldPage() ? 'region' : 'dialog'"
+          aria-labelledby="action-title" tabindex="-1" (keydown.escape)="closeBoardDialog()">
           @if (combat(); as fight) {
             <orbita-battle-view [report]="fight.report" [animate]="fight.animate"
               [location]="tileName(state().tiles[fight.report.tile])"
@@ -291,7 +296,8 @@
                   @if (world.revealed && planetArt(world) >= 0) {
                     <span class="surface" [class]="'art' + planetArt(world)"></span>
                   } @else if (sectorArt(world); as art) {
-                    <span class="sector-art" [class.dwarf-art]="art === sectorPortraits.dwarf" [style.background-position]="art"></span>
+                    <span class="sector-art" [class.dwarf-art]="art === sectorPortraits.dwarf"
+                      [class.debris-art]="world.asteroidDebris && art === sectorPortraits.asteroid" [style.background-position]="art"></span>
                   } @else {
                     <span>{{ world.revealed ? planetKinds[world.kind].symbol : '?' }}</span>
                   }
@@ -384,6 +390,7 @@
                 }
                 @if (blockaded()) { <p>Orbit blockiert · Kein Ertrag und kein Terraforming-Fortschritt.</p> }
                 @if (tile().suppressed) { <p>Produktion durch Bombardement lahmgelegt. Weitere Treffer können Gebäude oder Terraforming beschädigen.</p> }
+                @if (tile().asteroidDebris) { <p>Asteroidentrümmer · −1 auf jeden Angriffswürfel. Der Mindestwert bleibt 1.</p> }
               </div>
               @if (terraformAction(); as terraform) {
                 <button type="button" class="move-button terraform-action" [disabled]="!!terraform.reason" (click)="take(terraform.action)">
@@ -508,6 +515,9 @@
                             <small class="battle-preview">
                               Angriff {{ strength.attack }} W6 · Verteidigung {{ strength.defense }} W6
                             </small>
+                            @if (strength.debrisPenalty) {
+                              <small class="battle-preview">Asteroidentrümmer · −1 pro Angriffswürfel</small>
+                            }
                           }
                         </span>
                         @if (buildCost) {
@@ -570,6 +580,8 @@
         </section>
       </div>
     }
+      </div>
+    </div>
   </section>
 
 </main>
@@ -896,11 +908,11 @@
             <h3>Fliegen und landen</h3>
             <ol>
               <li>Ziehe am Desktop das <b>Schiffssymbol</b> auf ein Zielfeld. Auf dem Handy wischst du vom Symbol zum Ziel. Beim Ziehen leuchten gültige Zielfelder auf. Ein Flug verbraucht eine Energie und einen Flottenzug.</li>
-              <li>Beim ersten Besuch deckst du den Sektor auf und kannst eine Karte wählen. Ein Klick oder Tipp aufs Feld öffnet die Feldaktionen. Dort kannst du auch ohne Geste fliegen.</li>
+              <li>Beim ersten Besuch deckst du den Sektor auf und kannst eine Karte wählen. Ein Klick oder Tipp aufs Feld öffnet die Feldansicht auf der gesamten Kartenfläche. Dort kannst du auch ohne Geste fliegen. Über das Schließen-Symbol kehrst du zur Sternenkarte zurück.</li>
               <li>Sobald du wieder am Zug bist, öffne das aufgedeckte Planetenfeld erneut und wähle <b>Landen und besiedeln</b>. Die Landung kostet <b>zwei Energie und einen Flottenzug</b>. Am Gasriesen heißt die Aktion <b>Gasstation errichten</b>.</li>
               <li>Die Spielerfarbe am Feldrand zeigt, wer den Planeten kontrolliert. Ausgegraute Buttons nennen die fehlende Voraussetzung.</li>
             </ol>
-            <p>Ein Portalsprung kostet wie ein Flug eine Energie und einen Flottenzug. <b>Asteroiden abbauen</b> verbraucht einen Raketen-Flottenzug und bringt einmalig drei Metall.</p>
+            <p>Ein Portalsprung kostet wie ein Flug eine Energie und einen Flottenzug. <b>Asteroiden abbauen</b> verbraucht einen Raketen-Flottenzug und bringt einmalig drei Metall. Die Trümmer bleiben zurück. Bei Angriffen auf diesem Feld sinkt jeder Angriffswürfel um eins, bis mindestens 1.</p>
           </div>
           <div class="rulebook-figures">
             <figure>
@@ -908,7 +920,7 @@
               <figcaption>Ziehe oder wische vom Schiffssymbol zum markierten Zielfeld.</figcaption>
             </figure>
             <figure>
-              <img src="assets/manual/landung.png" alt="Felddialog einer erkundeten bewohnbaren Welt mit Rakete im Orbit und der Aktion Landen und besiedeln." loading="lazy" decoding="async">
+              <img src="assets/manual/landung.png" alt="Feldansicht einer erkundeten bewohnbaren Welt mit Rakete im Orbit und der Aktion Landen und besiedeln." loading="lazy" decoding="async">
               <figcaption>Der Flug bringt dich in den Orbit. Mit der Landung übernimmst du den freien Planeten.</figcaption>
             </figure>
           </div>
@@ -937,7 +949,7 @@
             <h3>Einen Planeten zur Kolonie ausbauen</h3>
             <ol>
               <li>Öffne nach der Landung <b>Planet &amp; Gebäude</b> und baue einen <b>Außenposten</b>.</li>
-              <li>Starte <b>Terraforming</b> im Felddialog. Eine bewohnbare Welt braucht eine Stufe. Erzplaneten und Gasriesen brauchen zwei. Jede Stufe kostet eine Energie und ein Metall, die letzte zusätzlich <b>{{ finalTerraformCulture }} Kultur</b>.</li>
+              <li>Starte <b>Terraforming</b> in der Feldansicht. Eine bewohnbare Welt braucht eine Stufe. Erzplaneten und Gasriesen brauchen zwei. Jede Stufe kostet eine Energie und ein Metall, die letzte zusätzlich <b>{{ finalTerraformCulture }} Kultur</b>.</li>
               <li>Am Rundenende wird die beauftragte Stufe fertig. Ab dem darauffolgenden Rundenwechsel liefert die fertige Kolonie zwei Einheiten ihrer Planetenressource. Bis zu zwei Außenposten auf noch unfertigen Welten liefern je eine Einheit.</li>
             </ol>
             <p>Jede Planetenoberfläche hat drei Bauplätze. Wähle einen freien Platz und dann das Gebäude. Außenposten, Werften und Bunker belegen ebenfalls Platz. Produktionsgebäude kosten je <b>zwei Metall, ein Geld und eine Kultur</b>. Der Ertrag pro Runde beträgt eine Einheit plus den passenden Planetenbonus.</p>
@@ -1011,7 +1023,7 @@
           </div>
           <figure>
             <img src="assets/manual/sternenkarte.png" alt="Erkundete Karte mit goldener Zentralstation, blauen Pulsaren, Nebeln, Ruinen und Portalringen." loading="lazy" decoding="async">
-            <figcaption>Die Illustration und der Felddialog verraten dir, was du entdeckt hast.</figcaption>
+            <figcaption>Die Illustration und die Feldansicht zeigen dir, was du entdeckt hast.</figcaption>
           </figure>
         </section>
 

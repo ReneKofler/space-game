@@ -41,7 +41,7 @@ Ihr führt abwechselnd je eine Aktion aus. Jede Rakete bringt zwei Flottenzüge 
 
 ## Planeten und Flotten
 
-1. **Ressourcen sammeln.** Die Heimat liefert pro Runde zwei Energie und ein Metall. Ein Asteroidenfeld bringt beim Abbau einmalig drei Metall. Am **Galaktischen Markt** beginnt der Kaufpreis bei zwei Geld und der Verkauf bei einem Geld. Nach je zwei Nettokäufen oder -verkäufen bewegt sich der Kaufpreis der betroffenen Ressource um eins.
+1. **Ressourcen sammeln.** Die Heimat liefert pro Runde zwei Energie und ein Metall. Ein Asteroidenfeld bringt beim Abbau einmalig drei Metall. Zurückbleibende Trümmer senken bei Angriffen auf dieses Feld jeden Angriffswürfel um eins, bis mindestens 1. Am **Galaktischen Markt** beginnt der Kaufpreis bei zwei Geld und der Verkauf bei einem Geld. Nach je zwei Nettokäufen oder -verkäufen bewegt sich der Kaufpreis der betroffenen Ressource um eins.
 2. **Werft finden oder bauen.** Tippe auf deine Heimat und öffne **Planet & Gebäude**. Dort gibt es bereits eine Werft. Für eine Werft auf einem anderen Planeten brauchst du erst einen eigenen Außenposten.
 3. **Auftrag wählen.** Wähle eine Rakete, einen Jäger, einen Kreuzer oder einen Zerstörer. Der Bau verbraucht einen Zug. Das neue Schiff kann ab der nächsten Runde fliegen. Pro Spieler sind bis zu vier Raketen und drei eigene Kampfschiffe möglich.
 

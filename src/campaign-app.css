@@ -97,6 +97,10 @@
 }
 .hex .sector-art { width: 100%; filter: drop-shadow(0 2px 4px #0009); }
 .world-preview-art .sector-art { width: 100%; }
+.hex .debris-art, .world-preview-art .debris-art {
+  width: 37%; opacity: .8; transform: translate(-9%,-5%) rotate(-24deg);
+  filter: saturate(.55);
+}
 .hex .dwarf-art, .world-preview-art .dwarf-art { position: relative; width: 65%; transform: translateX(-8%); }
 .dwarf-art::after {
   content: ''; position: absolute; width: 26%; aspect-ratio: 1;
@@ -237,6 +241,9 @@
   .flight-touch-hint { display: inline; }
 }
 .map-caption { margin-top: 6px; color: #b6c8e4; font-size: 12px; text-align: center; }
+.map-play-area { display: grid; grid-template-columns: minmax(0,1fr); flex: 1; }
+.map-content, .field-page { grid-area: 1 / 1; min-width: 0; }
+.map-content.concealed { visibility: hidden; }
 
 .board-action-overlay {
   position: absolute; inset: 0; z-index: 3; display: grid;
@@ -250,6 +257,20 @@
   box-shadow: 0 10px 24px #0008; scrollbar-width: thin; overscroll-behavior: contain;
 }
 .board-action-dialog:focus { outline: none; }
+.board-action-overlay.field-page {
+  position: relative; inset: auto; padding: 0; background: none;
+  grid-template: auto / minmax(0,1fr); place-items: stretch;
+}
+.field-page .board-action-dialog {
+  width: 100%; max-height: none; overflow: visible; border: 0; border-radius: 0;
+  padding: clamp(8px,2vw,20px) 0 0; background: none; box-shadow: none;
+}
+.field-page .action-content { align-content: start; }
+.field-page .move-list { max-height: none; overflow: visible; }
+@media (min-width: 780px) {
+  .field-page .move-list { display: grid; grid-template-columns: repeat(auto-fit,minmax(280px,1fr)); gap: 8px; }
+  .field-page .production-grid { grid-template-columns: repeat(4,minmax(0,1fr)); }
+}
 .action-content { display: grid; gap: 11px; }
 .action-heading { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 .board-close {
@@ -533,13 +554,15 @@ th:last-child,td:last-child { text-align: right; }
   .campaign { min-height: calc(100svh - 62px); padding: 6px 6px max(6px,env(safe-area-inset-bottom)); }
   .sector-map { display: flex; flex: 1; flex-direction: column; padding-inline: 5px; }
   .map-layout { display: flex; flex: 1; flex-direction: column; }
-  .map-layout .hex-board { flex: 0 0 auto; margin-block: auto; }
+  .map-content { display: flex; flex-direction: column; }
+  .map-content .hex-board { flex: 0 0 auto; margin-block: auto; }
   .map-footer { padding-top: 5px; }
   .map-caption { padding-bottom: 5px; }
   .crew:has(.crew-portrait) { grid-template-areas: 'portrait portrait' 'identity tools' 'holdings holdings'; }
   .crew-portrait {
     display: grid; height: clamp(62px,calc(100svh - 91vw - 295px),210px); margin: 0 0 3px -4px;
   }
+  .sector-map:has(.field-page) .crew-portrait { display: none; }
 }
 @media (max-width: 370px) {
   .campaign-nav .brand { margin-right: auto; }

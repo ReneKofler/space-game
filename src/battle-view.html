@@ -45,6 +45,9 @@
     @if (result.shipBonuses) {
       <small>Würfelwerte enthalten Boni für Schiffsklassen oder Kreuzer an der Sternenbasis.</small>
     }
+    @if (result.debrisPenalty) {
+      <small>Asteroidentrümmer · −1 auf jeden Angriffswürfel (mind. 1)</small>
+    }
     @if (result.preventedAttackerLosses || result.preventedDefenderLosses) {
       <small>Treffer abgewehrt · Angriff {{ result.preventedAttackerLosses }} · Verteidigung {{ result.preventedDefenderLosses }}</small>
     }

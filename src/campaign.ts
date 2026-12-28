@@ -63,6 +63,7 @@ export type Tile = {
   spaceHabitat?: true;
   feature?: SectorFeature;
   suppressed?: true; stationLevel?: 2;
+  asteroidDebris?: true;
 };
 export type Player = Seat & {
   home: number; balance: Balance;
@@ -109,6 +110,7 @@ export type CombatRoll = {
 export type BattleReport = CombatRoll & {
   kind: 'orbit' | 'ground'; tile: number; attacker: number; defender: number;
   attackBonus: number; defenseBonus: number; preventedAttackerLosses: number; preventedDefenderLosses: number; shipBonuses?: true;
+  debrisPenalty?: 1;
 };
 type MarketResource = Exclude<Resource,'money'>;
 export type CampaignState = {
@@ -318,10 +320,13 @@ function boostHighest(dice: number[], bonus: number) {
 }
 
 function rollCombat(state: CampaignState, strength: BattleStrength) {
-  const attack = rollDice(state,strength.attack);
-  const defense = rollDice(state,strength.defense);
+  return compareBattleDice(rollDice(state,strength.attack),rollDice(state,strength.defense),strength);
+}
+
+function compareBattleDice(attack: number[], defense: number[], strength: BattleStrength) {
   boostHighest(attack,strength.attackBonus);
   boostHighest(defense,strength.defenseBonus);
+  if (strength.debrisPenalty) return compareCombatDice(attack.map(die => Math.max(1,die - 1)),defense);
   return compareCombatDice(attack,defense);
 }
 
@@ -350,9 +355,7 @@ function rollOrbitalCombat(state: CampaignState, attackers: Unit[], defenders: U
   }
   const attack = attacking.map(die => die.value);
   const defense = defending.map(die => die.value);
-  boostHighest(attack,strength.attackBonus);
-  boostHighest(defense,strength.defenseBonus);
-  return {...compareCombatDice(attack,defense),...(shipBonuses ? {shipBonuses:true as const} : {})};
+  return {...compareBattleDice(attack,defense,strength),...(shipBonuses ? {shipBonuses:true as const} : {})};
 }
 
 function recordBattle(state: CampaignState, report: BattleReport) {
@@ -408,7 +411,7 @@ export function movementCost(action: Action) {
   return 0;
 }
 
-type BattleStrength = { attack: number; defense: number; attackBonus: number; defenseBonus: number };
+type BattleStrength = { attack: number; defense: number; attackBonus: number; defenseBonus: number; debrisPenalty?: 1 };
 
 export function rocketMovesRemaining(state: CampaignState, owner: number) {
   return state.units.reduce((total,unit) => unit.owner === owner && unit.kind === 'rocket' ? total + unit.moves : total,0);
@@ -449,13 +452,15 @@ export function battleStrength(state: CampaignState, action: Action): BattleStre
   const unit = findUnit(state,action.unit);
   if (!unit) return undefined;
   if (action.kind === 'invade') {
-    const defense = troopCount(state.tiles[unit.at]);
+    const tile = state.tiles[unit.at];
+    const defense = troopCount(tile);
     if (!defense) return undefined;
     const escort = state.units.some(other => other.kind === 'ship' && other.at === unit.at && other.owner === unit.owner);
     return {
       attack: attackGroup(state,unit).length, defense,
       attackBonus: imperialAttackBonus(state) + Number(escort) + Number(!!action.order),
-      defenseBonus: Number(state.players[state.tiles[unit.at].owner!]?.race === 'shells')
+      defenseBonus: Number(state.players[tile.owner!]?.race === 'shells'),
+      ...(tile.asteroidDebris ? {debrisPenalty:1} : {})
     };
   }
   if (unit.kind !== 'ship') return undefined;
@@ -467,7 +472,8 @@ export function battleStrength(state: CampaignState, action: Action): BattleStre
     attack: attackGroup(state,unit).length, defense,
     attackBonus: imperialAttackBonus(state) + Number(active(state).race === 'insects'),
     defenseBonus:Number(hostileBastion(target,unit.owner)) + Number(station > 0 && target.stationLevel === 2) +
-      Number(target.feature === 'nebula')
+      Number(target.feature === 'nebula'),
+    ...(target.asteroidDebris ? {debrisPenalty:1} : {})
   };
 }
 
@@ -895,6 +901,7 @@ function orbitCombat(state: CampaignState, ship: Unit, target: Tile, strength: B
     note: recordBattle(state,{
       ...roll,kind:'orbit',tile:target.id,attacker:ship.owner,defender,
       attackBonus:strength.attackBonus,defenseBonus:strength.defenseBonus,
+      ...(strength.debrisPenalty ? {debrisPenalty:strength.debrisPenalty} : {}),
       preventedAttackerLosses:0,preventedDefenderLosses:0
     }) + (destroyedStation ? ' · Raumstation zerstört' : '')
   };
@@ -919,6 +926,7 @@ function groundCombat(state: CampaignState, unit: Unit, tile: Tile, strength: Ba
     note: recordBattle(state,{
       ...roll,attackerLosses,defenderLosses,kind:'ground',tile:tile.id,attacker:unit.owner,defender:tile.owner!,
       attackBonus:strength.attackBonus,defenseBonus:strength.defenseBonus,
+      ...(strength.debrisPenalty ? {debrisPenalty:strength.debrisPenalty} : {}),
       preventedAttackerLosses:roll.attackerLosses - attackerLosses,
       preventedDefenderLosses:roll.defenderLosses - defenderLosses
     })
@@ -1055,7 +1063,8 @@ function resolve(state: CampaignState, action: Action) {
   } else if (action.kind === 'mine' && tile) {
     player.balance.metal += 3;
     tile.kind = 'void';
-    tile.name = 'Leerer Sektor';
+    tile.name = 'Asteroidentrümmer';
+    tile.asteroidDebris = true;
     message = 'baut ein Asteroidenfeld ab · +3 Metall';
   } else if (action.kind === 'bombard' && tile) {
     if (action.target === 'suppress') {
@@ -1249,6 +1258,16 @@ export function restoreCampaign(state: CampaignState & { pending?: { bonus: bool
   if (state.lastBattle && !Array.isArray(state.lastBattle.attackDice)) delete state.lastBattle;
   if (state.offer) state.offer.reward ??= 'discovery';
   if (!state.mapVersion) placeWormholes(state);
+  if (state.mapVersion === 4) {
+    // On this map, only mined asteroid fields became named empty sectors without a portal or feature.
+    for (const tile of state.tiles) {
+      if (tile.revealed && tile.kind === 'void' && tile.name === 'Leerer Sektor' &&
+          !tile.feature && tile.wormholeTo === undefined) {
+        tile.name = 'Asteroidentrümmer';
+        tile.asteroidDebris = true;
+      }
+    }
+  }
   for (const unit of state.units) {
     const legacy = unit as Unit & { used?: boolean };
     if (unit.moves === undefined) unit.moves = legacy.used ? 0 : unitMoves[unit.kind];

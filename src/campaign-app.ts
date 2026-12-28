@@ -67,6 +67,7 @@ export class CampaignApp implements OnDestroy {
   readonly selectedSite = signal<number | undefined>(undefined);
   readonly installPrompt = signal<ChromeInstallPrompt | null>(null);
   readonly actionOpen = computed(() => !!this.combat() || !!this.actionPanel() || (this.activeHuman() && this.resolving()));
+  readonly fieldPage = computed(() => this.actionPanel() === 'tile' && !this.combat() && !this.resolving());
   private actionTrigger?: HTMLElement;
   readonly flightGesture = signal<FlightGesture | undefined>(undefined);
   private ignoreFlightClick = false;
@@ -586,7 +587,7 @@ export class CampaignApp implements OnDestroy {
     if (tile.spaceHabitat) return sectorPortraits.habitat;
     if (tile.stationOwner !== undefined) return sectorPortraits.station;
     if (tile.wormholeTo !== undefined) return sectorPortraits.portal;
-    if (tile.kind === 'asteroid') return sectorPortraits.asteroid;
+    if (tile.kind === 'asteroid' || tile.asteroidDebris) return sectorPortraits.asteroid;
     return tile.feature ? sectorPortraits[tile.feature] : undefined;
   }
   racePortrait(race: Race) {

@@ -645,8 +645,31 @@ test('Asteroiden liefern genau einmal drei Metall', () => {
   assert.equal(state.units[0].moves,1);
   assert.equal(state.players[0].balance.metal,metal + 3);
   assert.equal(tile.kind,'void');
+  assert.equal(tile.asteroidDebris,true);
   takeFlight(state);
   assert.equal(beginAction(state,mine),false);
+});
+
+test('Asteroidentrümmer senken jeden Angriffswürfel bis mindestens eins', () => {
+  const state = game();
+  const target = state.tiles.find(tile => tile.kind === 'asteroid');
+  Object.assign(target,{kind:'void',name:'Leerer Sektor',visited:true,revealed:true});
+  restoreCampaign(state);
+  assert.equal(target.asteroidDebris,true);
+  const origin = neighbors(state,target).find(tile => tile.kind !== 'home');
+  for (const [owner,at] of [[0,origin.id],[1,target.id]]) {
+    for (let i=0;i<3;i++) state.units.push({id:state.nextId++,owner,at,kind:'ship',moves:1,cargo:false});
+  }
+  const ship = state.units.find(unit => unit.owner === 0 && unit.kind === 'ship');
+  const flight = {kind:'fly',unit:ship.id,to:target.id,carry:false};
+  assert.equal(battleStrength(state,flight).debrisPenalty,1);
+  state.rng = 6569; // 5, 5, 1 gegen 5, 3, 3
+  assert.ok(beginAction(state,flight));
+  assert.deepEqual(state.lastBattle.attackDice,[4,4,1]);
+  assert.deepEqual(state.lastBattle.defenseDice,[5,3,3]);
+  assert.equal(state.lastBattle.attackerLosses,2);
+  assert.equal(state.lastBattle.defenderLosses,1);
+  assert.equal(state.lastBattle.debrisPenalty,1);
 });
 
 test('Heimatwerft und Planetenwerft bauen Kampfschiffe, Spezialtruppen können an Bord', () => {
