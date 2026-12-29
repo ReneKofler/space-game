@@ -14,8 +14,14 @@
   <main class="setup-page" aria-labelledby="setup-title">
     <h1 #setupHeading id="setup-title" class="sr" tabindex="-1">Neues Spiel</h1>
     <form class="setup-form" (ngSubmit)="start()">
-      <div class="setup-seats">
-        @for (pilotChoice of setupPilots; track $index; let i = $index) {
+      <div class="setup-count" role="group" aria-label="Spieleranzahl">
+        @for (count of playerCounts; track count) {
+          <button type="button" class="outlined mini" [attr.aria-pressed]="setupPlayerCount() === count"
+            (click)="selectPlayerCount(count)">{{ count }} Spieler</button>
+        }
+      </div>
+      <div class="setup-seats" [class.setup-seats-three]="setupPlayerCount() === 3">
+        @for (seat of setupSeats(); track $index; let i = $index) {
           <section class="setup-seat" [style.--seat-color]="colors[i]" [attr.aria-labelledby]="'setup-player-' + i">
             <h2 [id]="'setup-player-' + i">Platz {{ i + 1 }}</h2>
             <div class="fields">
@@ -93,7 +99,7 @@
             </button>
           </div>
         </div>
-        <section class="crews" aria-label="Spieler und Ressourcen">
+        <section class="crews" [class.crews-three]="state().players.length === 3" aria-label="Spieler und Ressourcen">
           @for (player of state().players; track $index; let i = $index) {
             <article class="crew" [class.active]="i === state().current" [style.--color]="colors[i]">
               @if (player.race; as race) {
@@ -111,7 +117,6 @@
                 }
               </div>
               <button type="button" class="holdings" [disabled]="i !== state().current || !canOpenMarket()"
-                [attr.aria-haspopup]="i === state().current ? 'dialog' : null"
                 [attr.title]="i === state().current ? 'Galaktischen Markt öffnen' : null" (click)="openMarket($event)">
                 <span class="sr">{{ i === state().current ? 'Galaktischen Markt öffnen. ' : player.name + ' · ' }}</span>
                 @for (resource of resources; track resource) {
@@ -149,21 +154,18 @@
         </section>
         <div class="map-tools">
           @let reign = empire();
-          <details class="empire-status">
-            <summary>
-              <span class="empire-crown" aria-hidden="true">♛</span>
-              {{ reign ? 'Imperator' : 'Thron frei' }}
-              <b>{{ reign ? reign.active : control().held }}/{{ reign ? victoryWorlds : coronationWorlds }}</b>
-            </summary>
+          <ng-template #empireBody>
             <div class="empire-details">
               @if (reign) {
                 <p><strong [style.color]="reign.color">{{ reign.name }}</strong> · Imperator</p>
                 <p><b>{{ reign.active }} / {{ victoryWorlds }}</b> terraformierte Welten ohne Blockade</p>
+                <p>Galaktisches Zentrum · <b>{{ reign.holdsCenter ? 'Unter Kontrolle' : 'Für den Sieg erforderlich' }}</b></p>
                 @if (state().winner === null) {
                   <p><b>{{ reign.rounds }}</b> {{ reign.rounds === 1 ? 'Runde' : 'Runden' }} bis zum Amtsende</p>
                   <p>+1 Angriffsstärke · +1 Energie je Runde</p>
                 }
                 @if (reign.held > reign.active) { <p>{{ reign.held - reign.active }} unter Blockade · Für den Titel zählen alle {{ reign.held }} Welten.</p> }
+                  @if (state().players.length === 3) { <p>Waffenruhe zwischen den beiden anderen Völkern.</p> }
               } @else {
                 <p><b>{{ control().held }} / {{ coronationWorlds }}</b> terraformierte Welten für die Krönung am Rundenende.</p>
                 @if (control().needsNewWorld) {
@@ -171,6 +173,17 @@
                 }
               }
             </div>
+          </ng-template>
+          <section class="empire-desktop" aria-label="Thronstatus">
+            <h2><span class="empire-crown" aria-hidden="true">♛</span> {{ reign ? 'Imperator' : 'Thron frei' }}</h2>
+            <ng-container [ngTemplateOutlet]="empireBody" />
+          </section>
+          <details class="empire-status">
+            <summary>
+              <span class="empire-crown" aria-hidden="true">♛</span> {{ reign ? 'Imperator' : 'Thron frei' }}
+              <b>{{ reign ? reign.active : control().held }}/{{ reign ? victoryWorlds : coronationWorlds }}</b>
+            </summary>
+            <ng-container [ngTemplateOutlet]="empireBody" />
           </details>
         </div>
         @if (state().lastBattle; as battle) {
@@ -198,12 +211,12 @@
         [attr.tabindex]="zoomLevel() > 0 ? 0 : null" aria-label="Kartenausschnitt">
       <div class="hex-board" [style.--board-aspect]="view().aspect" [style.--hex-width.%]="view().hexWidth"
         [style.--board-max.px]="view().maxWidth" [style.--map-zoom]="zoomLevels[zoomLevel()].scale"
-        [class.flying]="flightGesture()?.dragging"
+        [class.flat-top]="state().players.length === 3" [class.flying]="flightGesture()?.dragging"
         (pointerdown)="resetFlightClick()" (pointermove)="previewFlightGesture($event)"
         (pointerup)="endFlightGesture($event)" (pointercancel)="cancelFlightGesture($event)"
         (lostpointercapture)="cancelFlightGesture($event)">
         @for (link of portalLinks(); track link.id) {
-          <span class="wormhole-link" aria-hidden="true" [style.left.%]="link.x" [style.top.%]="link.y"
+          <span class="wormhole-link" [class.one-way]="link.oneWay" aria-hidden="true" [style.left.%]="link.x" [style.top.%]="link.y"
             [style.width.%]="link.width" [style.--link-angle.deg]="link.angle"></span>
         }
         @for (field of state().tiles; track field.id) {
@@ -295,7 +308,7 @@
             <li><orbita-icon name="outpost" /> Außenposten</li>
             <li><span class="sector-art" [style.background-position]="sectorPortraits.station" aria-hidden="true"></span> Raumstation · Sperrt den Sektor für fremde Forschungsschiffe.</li>
             <li>Die Zahl oben am Feld zeigt die Ausbaustufe der Raumstation oder den Terraforming-Fortschritt. Ein gestrichelter Rahmen zeigt laufendes Terraforming. Gold markiert die höchste Stufe.</li>
-            <li><span class="sector-art" [style.background-position]="sectorPortraits.portal" aria-hidden="true"></span> Portal · Gestrichelte Linien zeigen die verbundenen Stationen im Portalnetz.</li>
+            <li><span class="sector-art" [style.background-position]="sectorPortraits.portal" aria-hidden="true"></span> Portal · Gestrichelte Linien zeigen den Ausgang. Bei drei Spielern bilden die Portale einen Ring in Pfeilrichtung.</li>
             <li><span class="sector-art" [style.background-position]="sectorPortraits.asteroid" aria-hidden="true"></span> Asteroidenfeld · Einmalig 3 Metall.</li>
           </ul>
         </details>
@@ -308,14 +321,15 @@
       </div>
     </div>
     @if (actionOpen()) {
-      <div class="board-action-overlay" [class.field-page]="boardPage()" [class.event-page]="eventPage()" [class.cards-page]="cardsPage()">
+      <div class="board-action-overlay" [class.field-page]="boardPage()" [class.event-page]="eventPage()"
+        [class.cards-page]="cardsPage()" [class.market-page]="marketPage()">
         <section #actionModal class="board-action-dialog" [attr.role]="boardPage() ? 'region' : 'dialog'"
           aria-labelledby="action-title" tabindex="-1" (keydown.escape)="closeBoardDialog()">
           @if (combat(); as fight) {
             <orbita-battle-view [report]="fight.report" [animate]="fight.animate"
               [location]="tileName(state().tiles[fight.report.tile])"
               [attacker]="playerName(fight.report.attacker)"
-              [defender]="playerName(fight.report.defender)" (done)="closeBoardDialog()" />
+              [defender]="defenderNames(fight.report)" (done)="closeBoardDialog()" />
           } @else {
           <div class="action-content">
             @if (popupTile(); as world) {
@@ -335,7 +349,7 @@
                   }
                 </div>
                 <div class="world-preview-label">
-                  <span class="phase">{{ !world.revealed ? 'Unerkundet' : world.spaceHabitat ? 'Raumkolonie' :
+                  <span class="phase">{{ !world.revealed ? 'Unerkundet' : world.spaceHabitat ? (world.kind === 'home' ? 'Heimathabitat' : 'Raumkolonie') :
                     world.feature || world.planetDebris || world.stationOwner !== undefined ? 'Raumsektor' : planetKinds[world.kind].name }}</span>
                   @if (resolving()) {
                     <strong>{{ tileName(world) }}</strong>
@@ -479,6 +493,12 @@
                 @if (tile().outpost || isColony(tile())) {
                   <p>Der Ressourcenertrag wird am Rundenende automatisch ausgezahlt.</p>
                 }
+                @if (tile().kind === 'home' && !planetView()) {
+                  <p><b>Hauptquartier</b> · Werft und Bauplätze unter „{{ tile().spaceHabitat ? 'Habitat & Gebäude' : 'Planet & Gebäude' }}“.</p>
+                }
+                @if (tile().spaceHabitat) {
+                  <p><orbita-amount kind="money" [value]="1" [bonus]="true" /> pro Runde durch das Raumhabitat</p>
+                }
                 @if (tile().stationOwner !== undefined) {
                   <p [style.color]="colors[tile().stationOwner!]">Kontrolle · {{ playerName(tile().stationOwner!) }} · Station Stufe {{ tile().stationLevel ?? 1 }}</p>
                   <p>Sperrt fremde Forschungsschiffe und nimmt im Orbit den ersten Treffer. Kreuzer der Station erhalten bei der Verteidigung +1 auf ihren Würfel.</p>
@@ -486,7 +506,7 @@
                 @switch (tile().revealed ? tile().feature : undefined) {
                   @case ('nexus') {
                     <p>Kontrolle · {{ state().nexusOwner === undefined ? 'Neutral' : playerName(state().nexusOwner!) }}</p>
-                    <p>Ein Kampfschiff sichert die Station. Für {{ stationTribute }} Geld pro Runde steht ihre Flotte unter deinem Kommando.
+                    <p>Die Station ist unzerstörbar. Sichere den Orbit und setze Bodentrupps von einem Kampfschiff oder Shuttle ab. Für {{ stationTribute }} Geld pro Runde steht ihre Flotte unter deinem Kommando.
                       {{ state().nexusPaid ? 'Tribut für diese Runde bezahlt.' : 'Tribut für diese Runde offen.' }}</p>
                   }
                   @case ('pulsar') { <p>Bei der ersten Erkundung erhältst du 2 Energie.</p> }
@@ -515,6 +535,21 @@
                   <p>{{ tile().stationOwner === undefined ? 'In den Planetentrümmern kann eine Raumstation gebaut werden.' : 'Die Raumstation steht in den Planetentrümmern.' }}</p>
                 }
               </div>
+              @if (outpostAction(); as outpost) {
+                <button type="button" class="move-button" [disabled]="!!outpost.reason" (click)="take(outpost.action)">
+                  <span>Außenposten bauen
+                    @if (outpost.reason) { <small class="move-shortfall">{{ outpost.reason }}</small> }
+                    @else { <small class="building-detail">Liefert Rohstoffe und ermöglicht Terraforming.</small> }
+                  </span>
+                  @if (!tile().outpost) {
+                    <span class="move-cost">
+                      @if (outpost.cost.metal) { <orbita-amount kind="metal" [value]="outpost.cost.metal" /> }
+                      @if (outpost.cost.money) { <orbita-amount kind="money" [value]="outpost.cost.money" /> }
+                      @if (outpost.cost.culture) { <orbita-amount kind="culture" [value]="outpost.cost.culture" /> }
+                    </span>
+                  }
+                </button>
+              }
               @if (terraformAction(); as terraform) {
                 <button type="button" class="move-button terraform-action" [disabled]="!!terraform.reason" (click)="take(terraform.action)">
                   <span>{{ actionName(terraform.action) }}
@@ -584,7 +619,8 @@
                 <section class="planet-buildings" aria-label="Gebäude auf diesem Planeten">
                   <h3>Infrastruktur</h3>
                   <ul>
-                    @if (tile().kind === 'home' || tile().shipyard) { <li><b>Werft</b> · Forschungsschiffe, Kampfschiffe und Truppen</li> }
+                    @if (tile().kind === 'home') { <li><b>Hauptquartier mit Heimatwerft</b> · Forschungsschiffe, Kampfschiffe und Truppen</li> }
+                    @else if (tile().shipyard) { <li><b>Werft</b> · Forschungsschiffe, Kampfschiffe und Truppen</li> }
                     @if (tile().outpost) { <li><b>Außenposten</b> · Versorgung und Terraforming</li> }
                     @if (tile().bunker) { <li><b>Bunker</b> · Fängt beim Bodenangriff den ersten Treffer ab</li> }
                     @for (card of tile().tech; track card) { <li><b>{{ cards[card].name }}</b> · {{ cards[card].text }}</li> }
@@ -618,7 +654,7 @@
                           <li><orbita-icon name="warship" /> {{ crew.ships }} {{ crew.ships === 1 ? 'Kampfschiff' : 'Kampfschiffe' }}</li>
                         }
                         @if (crew.ground) {
-                          <li><orbita-icon name="troop" /> {{ crew.ground }} {{ crew.ground === 1 ? 'Bodentrupp' : 'Bodentrupps' }} auf dem Planeten</li>
+                          <li><orbita-icon name="troop" /> {{ crew.ground }} {{ crew.ground === 1 ? 'Bodentrupp' : 'Bodentrupps' }} {{ tile().feature === 'nexus' ? 'in der Zentralstation' : 'auf dem Planeten' }}</li>
                         }
                         @if (crew.cargo) {
                           <li><orbita-icon name="troop" /> {{ crew.cargo }} {{ crew.cargo === 1 ? 'Bodentrupp' : 'Bodentrupps' }} an Bord</li>
@@ -693,7 +729,7 @@
                     </button>
                   }
                 </div>
-              } @else if (activeHuman() && !terraformAction()) {
+              } @else if (activeHuman() && !terraformAction() && !outpostAction()) {
                 <p class="muted">{{ planetView() ? 'Derzeit kannst du hier nichts bauen oder rekrutieren.' : 'Für dieses Feld ist gerade keine Aktion möglich.' }}</p>
               }
               @if (attackReinforcements().length) {
@@ -722,30 +758,50 @@
                   <orbita-icon name="close" />
                 </button>
               </div>
-              <div class="panel-wallet" [attr.aria-label]="'Vorrat von ' + current().name">
-                @for (resource of resources; track resource) { <orbita-amount [kind]="resource" [value]="current().balance[resource]" /> }
-              </div>
-              <p class="muted">Handel ist frei. Je zwei Nettokäufe verteuern eine Ressource, je zwei Nettoverkäufe verbilligen sie.</p>
-              <div class="market">
-                <div class="market-pair market-head"><strong>Kaufen</strong><strong>Verkaufen</strong></div>
-                @for (row of marketRows(); track row.resource) {
-                  <section class="market-resource" [attr.aria-label]="row.name">
-                    <h3><orbita-icon [name]="row.resource" /> {{ row.name }}</h3>
-                    <div class="market-pair">
-                      @for (offer of row.offers; track offer.action.kind) {
-                        @let buying = offer.action.kind === 'buy';
-                        <div class="market-offer">
-                          <button type="button" class="move-button market-trade" [disabled]="!offer.available"
-                            [attr.aria-label]="offer.label" (click)="take(offer.action)">
-                            <orbita-amount [kind]="buying ? 'money' : row.resource" [value]="buying ? offer.money : offer.goods" />
-                            <orbita-icon name="arrow" />
-                            <orbita-amount [kind]="buying ? row.resource : 'money'" [value]="buying ? offer.goods : offer.money" [bonus]="true" />
-                          </button>
-                        </div>
-                      }
-                    </div>
-                  </section>
-                }
+              <div class="market-body">
+                <section class="market-income" aria-labelledby="market-income-title">
+                  <h3 id="market-income-title">Erwarteter Rundenertrag</h3>
+                  <dl>
+                    @for (row of marketIncome(); track row.resource) {
+                      <div class="market-income-row">
+                        <dt>{{ row.name }}
+                          <orbita-amount [kind]="row.resource" [value]="current().balance[row.resource]" [roundIncome]="row.total" />
+                        </dt>
+                        <dd>
+                          <ul>
+                            @for (source of row.sources; track $index) {
+                              <li><b>+{{ source.amount }}</b> {{ source.label }}@if (source.location) { · {{ source.location }} }</li>
+                            } @empty {
+                              <li class="muted">Kein Rundenertrag</li>
+                            }
+                          </ul>
+                        </dd>
+                      </div>
+                    }
+                  </dl>
+                </section>
+                <div class="market">
+                  <p class="muted">Handel ist frei. Je zwei Nettokäufe verteuern eine Ressource, je zwei Nettoverkäufe verbilligen sie.</p>
+                  <div class="market-pair market-head"><strong>Kaufen</strong><strong>Verkaufen</strong></div>
+                  @for (row of marketRows(); track row.resource) {
+                    <section class="market-resource" [attr.aria-label]="row.name">
+                      <h3><orbita-icon [name]="row.resource" /> {{ row.name }}</h3>
+                      <div class="market-pair">
+                        @for (offer of row.offers; track offer.action.kind) {
+                          @let buying = offer.action.kind === 'buy';
+                          <div class="market-offer">
+                            <button type="button" class="move-button market-trade" [disabled]="!offer.available"
+                              [attr.aria-label]="offer.label" (click)="take(offer.action)">
+                              <orbita-amount [kind]="buying ? 'money' : row.resource" [value]="buying ? offer.money : offer.goods" />
+                              <orbita-icon name="arrow" />
+                              <orbita-amount [kind]="buying ? row.resource : 'money'" [value]="buying ? offer.goods : offer.money" [bonus]="true" />
+                            </button>
+                          </div>
+                        }
+                      </div>
+                    </section>
+                  }
+                </div>
               </div>
             }
           </div>
@@ -863,7 +919,7 @@
     @case ('simulation') {
       <div class="fullscreen-heading"><h2 id="game-modal-title">Balance-Simulation</h2></div>
       <div class="fullscreen-body">
-      <p>Zwei Bots treten mit denselben Regeln wie im Spiel gegeneinander an. Ein identischer Startwert und dieselben Einstellungen ergeben dieselbe Serie.</p>
+      <p>Bots treten mit denselben Regeln wie im Spiel gegeneinander an. Ein identischer Startwert und dieselben Einstellungen ergeben dieselbe Serie.</p>
       <form class="campaign-form" (ngSubmit)="startSimulation()">
         <div class="fields">
           <label>Modus <select name="simMode" [(ngModel)]="simMode" [disabled]="running()">
@@ -884,6 +940,11 @@
           <p>Jedes Volk spielt gegen jedes andere. Hin- und Rückspiel verwenden denselben Startwert und dieselbe Bot-Strategie. Die Völker tauschen die Startplätze.</p>
         }
         <div class="fields">
+          @if (simMode === 'quick') {
+            <label>Spieler pro Partie <select name="simPlayers" [(ngModel)]="simPlayers" [disabled]="running()">
+              @for (count of playerCounts; track count) { <option [ngValue]="count">{{ count }}</option> }
+            </select></label>
+          }
           <label>Rundenlimit <select name="simRounds" [(ngModel)]="simRounds" [disabled]="running()">
             @for (count of [25,40,60,100]; track count) { <option [ngValue]="count">{{ count }}</option> }
           </select></label>
@@ -944,7 +1005,7 @@
               <details class="sim-pairings">
                 <summary>Direkte Duelle</summary>
                 <table>
-                  <thead><tr><th>Paarung</th><th>Siege links</th><th>Siege rechts</th><th>Am Limit</th></tr></thead>
+                  <thead><tr><th>Paarung</th><th>Siege links</th><th>Siege rechts</th><th title="Partien ohne Sieger beim Erreichen des Rundenlimits">Am Rundenlimit</th></tr></thead>
                   <tbody>
                     @for (pair of racePairings; track $index; let i = $index) {
                       @let match = result.pairings[i];
@@ -969,7 +1030,7 @@
     @case ('rules') {
       <div class="fullscreen-heading"><h2 id="game-modal-title">Spielregeln</h2></div>
       <div class="fullscreen-body rulebook">
-        <p class="rulebook-lead">Orbita ist ein Duell. Erkunde die Sternenkarte, baue Kolonien auf und sichere als Imperator <b>{{ victoryWorlds }} vollständig terraformierte Welten ohne Blockade</b>.</p>
+        <p class="rulebook-lead">Orbita ist ein Spiel für zwei oder drei Spieler. Erkunde die Sternenkarte, baue Kolonien auf und sichere als Imperator <b>{{ victoryWorlds }} vollständig terraformierte Welten ohne Blockade und die Galaktische Zentralstation</b>.</p>
         <nav class="rulebook-index" aria-label="Abschnitte der Spielregeln">
           <a href="#regeln-start">Spielstart</a>
           <a href="#regeln-voelker">Völker</a>
@@ -987,10 +1048,10 @@
         <section id="regeln-start" class="rulebook-step">
           <div>
             <h3>Spielstart und Rundenablauf</h3>
-            <p>Orbita öffnet die Völkerauswahl. Stelle für jeden Platz Mensch oder Bot ein, wähle ein Volk und drücke <b>Spiel starten</b>. Der Volksname erscheint auf der Spielerkarte und in der Zuganzeige.</p>
-            <p>Du startest auf deiner Heimatwelt mit zwei Forschungsschiffen, vier Energie, zwei Metall und einer Kultur.</p>
+            <p>Wähle zwei oder drei Spieler, ein Volk und Mensch oder Bot pro Platz. Das Duell hat 37 Sektoren mit gegenüberliegenden Heimaten. Zu dritt hat die Karte 49 Sektoren und eine Heimat an jeder Spitze des Dreiecks. Die Galaktische Zentralstation liegt in beiden Karten in der Mitte.</p>
+            <p>Du startest an deiner Heimatbasis mit zwei Forschungsschiffen, vier Energie, vier Metall, zwei Kultur und vier Geld. Bei den Astari ist die Heimatbasis ein Raumhabitat.</p>
             <p>Ihr führt abwechselnd je eine Aktion aus. Jedes Forschungsschiff bringt pro Runde <b>{{ unitMoves.rocket }} Flottenzüge</b> aufs gemeinsame Flottenkonto. Mit zwei Forschungsschiffen kannst du ein Forschungsschiff viermal bewegen oder die Züge frei aufteilen. Jedes Kampfschiff hat <b>{{ unitMoves.ship }} eigenen Flottenzug</b>.</p>
-            <p>Bauen kostet einen Zug, Handel ist frei. Mit <b>Runde fertig</b> passt du. Sobald beide passen, erhaltet ihr den Rundenertrag und neue Flottenzüge.</p>
+            <p>Bauen kostet einen Zug, Handel ist frei. Mit <b>Runde fertig</b> passt du. Sobald alle passen, erhaltet ihr den Rundenertrag und neue Flottenzüge.</p>
             <p>Das Forschungsschiff-Symbol in der Spielerleiste zeigt die freien Flottenzüge und das Budget der Runde, etwa <b>0&nbsp;/&nbsp;4</b>.</p>
           </div>
           <figure>
@@ -1044,7 +1105,7 @@
         <section id="regeln-markt" class="rulebook-step">
           <div>
             <h3>Ressourcen und Galaktischer Markt</h3>
-            <p>Tippe auf die <b>Ressourcenanzeige deiner Spielerleiste</b>, um den Galaktischen Markt zu öffnen. Zu Beginn zahlst du zwei Geld pro Kauf und erhältst ein Geld pro Verkauf. Je zwei Nettokäufe verteuern die betroffene Ressource, je zwei Nettoverkäufe verbilligen sie. Du kannst mehrere Geschäfte machen und danach deinen Zug ausführen.</p>
+            <p>Tippe auf die <b>Ressourcenanzeige deiner Spielerleiste</b>, um den Galaktischen Markt auf der Spielfeldfläche zu öffnen. Dort siehst du, wie sich der erwartete Rundenertrag zusammensetzt. Zu Beginn zahlst du zwei Geld pro Kauf und erhältst ein Geld pro Verkauf. Je zwei Nettokäufe verteuern die betroffene Ressource, je zwei Nettoverkäufe verbilligen sie. Du kannst mehrere Geschäfte machen und danach deinen Zug ausführen.</p>
             <ul class="resource-guide">
               <li><orbita-icon name="energy" /><span><b>Energie</b> für Flüge, Landungen, Angriffe und Terraforming. Deine Heimat und Gasriesen liefern Energie.</span></li>
               <li><orbita-icon name="metal" /><span><b>Metall</b> für Bau und Terraforming. Es kommt von der Heimat, von Erzplaneten und aus Asteroiden.</span></li>
@@ -1063,18 +1124,19 @@
           <div>
             <h3>Einen Planeten zur Kolonie ausbauen</h3>
             <ol>
-              <li>Öffne nach der Landung <b>Planet &amp; Gebäude</b> und baue einen <b>Außenposten</b>.</li>
+              <li>Baue nach der Landung unter <b>Orbit &amp; Aktionen</b> einen <b>Außenposten</b>. Unter <b>Planet &amp; Gebäude</b> kannst du seinen Bauplatz wählen.</li>
               <li>Starte <b>Terraforming</b> in der Feldansicht. Eine bewohnbare Welt braucht eine Stufe. Erzplaneten und Gasriesen brauchen zwei. Normalerweise kostet jede Stufe eine Energie und ein Metall, die letzte zusätzlich <b>{{ finalTerraformCulture }} Kultur</b>.</li>
-              <li>Am Rundenende wird die beauftragte Stufe fertig. Ab dem darauffolgenden Rundenwechsel liefert die fertige Kolonie automatisch zwei Einheiten ihrer Planetenressource. Jeder Außenposten auf einer noch unfertigen Welt liefert automatisch eine Einheit pro Runde.</li>
+              <li>Ein Außenposten liefert 1 Einheit der Planetenressource pro Runde. Jede abgeschlossene Terraforming-Stufe erhöht diesen Ertrag um 1. Eine bewohnbare Welt steigt damit von 1 auf 2 Kultur, Erzplaneten und Gasriesen von 1 über 2 auf 3 Metall bzw. Energie. Eine am Rundenende fertiggestellte Stufe erhöht die Auszahlung ab dem folgenden Rundenende.</li>
             </ol>
-            <p>Bewohnbare Welten starten mit zwei Bauplätzen, Erzplaneten und Gasriesen mit einem. Jede abgeschlossene Terraforming-Stufe schaltet einen weiteren Platz frei, bis alle drei verfügbar sind. Die Heimat hat drei und jedes Raumhabitat zwei freigeschaltete Bauplätze. Außenposten, Werften und Bunker belegen ebenfalls Platz. Produktionsgebäude kosten normalerweise <b>zwei Metall, ein Geld und eine Kultur</b>. Der Ertrag pro Runde beträgt eine Einheit plus den passenden Standortbonus.</p>
-            <p>Vollständig terraformierte Planeten nehmen das Aussehen der Heimatwelt ihres Volks an. Alle Völker können mit einem Forschungsschiff in einem geeigneten freien Raumsektor ein Raumhabitat gründen. Die Gründung kostet einen Flottenzug, zwei Energie, zwei Metall und eine Kultur. {{ races.lights.name }} zahlen für ihr erstes Habitat nur eine Energie, für jedes weitere zusätzlich ein Metall.</p>
-            <p>Raumhabitate liefern Kultur. Nach zwei Ausbaustufen zählen sie wie terraformierte Planeten als Kolonien für Krönung und Sieg. Oben am Feld siehst du die aktuelle Stufe und das Maximum, etwa <b>1/2</b>.</p>
-            <p>Die Astari können mit einem Forschungsschiff im Orbit einmal pro Runde direkt fördern. Bewohnbare Welten ohne Außenposten bringen 2 Kultur, Erzplaneten ohne Außenposten 2 Metall. Am Gasriesen gelten die üblichen Förderregeln.</p>
+            <p>Bewohnbare Welten starten mit drei Bauplätzen, Erzplaneten und Gasriesen mit zwei. Jede abgeschlossene Terraforming-Stufe schaltet einen weiteren Platz frei, bis alle vier verfügbar sind. Heimatplaneten haben vier und Raumhabitate drei Bauplätze. Das Hauptquartier mit integrierter Heimatwerft belegt an jeder Heimatbasis einen Platz. Außenposten, Werften und Bunker brauchen ebenfalls Platz.</p>
+            <p>Produktionsgebäude kosten normalerweise <b>zwei Metall, ein Geld und eine Kultur</b>. Sie liefern eine Ressource pro Runde plus den passenden Standortbonus. Gasriesen geben dem Kernkraftwerk eine zusätzliche Energie, auch die Heimat der Cephali.</p>
+            <p>Vollständig terraformierte Planeten nehmen das Aussehen der Heimatwelt ihres Volks an. Alle Völker können in einem geeigneten freien Raumsektor ein Raumhabitat gründen. Die Gründung verbraucht das Forschungsschiff und kostet einen Flottenzug, zwei Energie, zwei Metall und eine Kultur. {{ races.lights.name }} sparen beim ersten zusätzlich gegründeten Habitat ein Metall. Ihre Kulturkosten steigen je Gründung von eins auf zwei, drei und schließlich vier.</p>
+            <p>Raumhabitate liefern am Rundenende automatisch 1 Geld, auch das Heimathabitat der Astari. Neue Habitate liefern außerdem Kultur und zählen nach zwei Ausbaustufen als Kolonien für Krönung und Sieg.</p>
+            <p>Astari können mit einem Forschungsschiff im Orbit einmal pro Runde je Planet fördern. Bewohnbare Welten ohne Außenposten bringen 1 Kultur, Erzplaneten ohne Außenposten 1 Metall. Die erste Förderung aus dem Orbit pro Runde liefert eine Ressource zusätzlich.</p>
           </div>
           <figure>
-            <img src="assets/manual/kolonie.png" alt="Planetenoberfläche mit einem Außenposten, zwei freien Bauplätzen und vier Produktionsgebäuden zur Auswahl." loading="lazy" decoding="async">
-            <figcaption>Eine Universität produziert auf einer bewohnbaren Welt zwei Kultur pro Runde.</figcaption>
+            <img src="assets/manual/kolonie.png" alt="Planetenoberfläche mit Außenposten, freien und gesperrten Bauplätzen sowie vier Produktionsgebäuden zur Auswahl." loading="lazy" decoding="async">
+            <figcaption>Beim gesperrten Bauplatz steht die nötige Terraforming-Stufe.</figcaption>
           </figure>
         </section>
 
@@ -1083,13 +1145,14 @@
             <h3>Imperator werden und gewinnen</h3>
             <ol>
               <li>Wer bei freiem Thron am Rundenende mindestens <b>{{ coronationWorlds }} vollständig terraformierte Welten</b> hält, wird Imperator. Es entscheidet die Anzahl der Kolonien, bei Gleichstand die nächste Zugreihenfolge.</li>
-              <li>Der Imperator erhält +1 Angriffsstärke und eine zusätzliche Energie pro Runde. Er gewinnt, wenn er am Ende einer der nächsten <b>{{ reignRounds }} Runden</b> mindestens <b>{{ victoryWorlds }} fertig terraformierte Welten ohne Blockade</b> hält.</li>
+              <li>Der Imperator erhält +1 Angriffsstärke und eine zusätzliche Energie pro Runde. Er gewinnt, wenn er am Ende einer der nächsten <b>{{ reignRounds }} Runden</b> mindestens <b>{{ victoryWorlds }} fertig terraformierte Welten ohne Blockade</b> hält und die <b>Galaktische Zentralstation</b> kontrolliert. Nur Bodentrupps können die Station einnehmen. Tribut ist nur für die Stationsflotte nötig.</li>
               <li>Sinkt sein Besitz unter {{ coronationWorlds }} fertig terraformierte Welten, verliert er den Titel sofort. Läuft seine Frist ab, braucht er für eine erneute Krönung eine zusätzliche Kolonie.</li>
             </ol>
+            <p>Zu dritt gilt während einer Regentschaft zwischen den beiden anderen Völkern Waffenruhe. Beide können weiterhin gegen den Imperator kämpfen.</p>
           </div>
           <figure>
-            <img src="assets/manual/thron.png" width="412" height="301" alt="Ausgeklappte Imperator-Anzeige mit vier von fünf Welten und der verbleibenden Amtszeit." loading="lazy" decoding="async">
-            <figcaption>Die Krone öffnet den Überblick über Kolonien, Blockaden und Amtszeit.</figcaption>
+            <img src="assets/manual/thron.png" alt="Thronstatus am Desktop mit vier von fünf Welten und der verbleibenden Amtszeit." loading="lazy" decoding="async">
+            <figcaption>Am Desktop steht der Thronstatus rechts. Auf dem Handy öffnest du ihn über die Krone.</figcaption>
           </figure>
         </section>
 
@@ -1106,7 +1169,7 @@
               }
             </tbody>
           </table>
-          <p>Die Heimat liefert pro Runde zwei Energie und ein Metall. Den Produktionsbonus bekommen Bank auf der Heimat, Kernkraftwerk auf dem Gasriesen, Metallraffinerie auf dem Erzplaneten und Universität auf der bewohnbaren Welt.</p>
+          <p>Die Grundversorgung liefert pro Runde zwei Energie sowie je ein Metall, eine Kultur und ein Geld. Der Standortbonus erhöht den Ertrag des passenden Gebäudes um 1. Gaswelten wie die Heimat der Cephali fördern Kernkraftwerke. Erz- und Felswelten wie die Heimat der Lithoren und Mantiden fördern Metallraffinerien. Bewohnbare Welten, Wasserwelten und Raumhabitate fördern Universitäten.</p>
         </section>
 
         <section id="regeln-kampf" class="rulebook-reference">
@@ -1129,7 +1192,8 @@
         <section id="regeln-sektoren" class="rulebook-step">
           <div>
             <h3>Galaktische Zentralstation und besondere Sektoren</h3>
-            <p>Fliege mit einem Kampfschiff zur goldenen Zentralstation in der Kartenmitte und sichere den Orbit. In den Feldaktionen kannst du für {{ stationTribute }} Geld pro Runde ihre Flotte übernehmen. Zum Rundenwechsel werden ihre Schiffe am aktuellen Standort neutral. Mit erneutem Tribut übernimmst du die verbliebenen Schiffe wieder.</p>
+            <p>Die Galaktische Zentralstation ist unzerstörbar. Sichere den Orbit, bringe Bodentrupps mit einem Kampfschiff oder Shuttle dorthin und wähle <b>Zentralstation einnehmen</b>. Steht dort eine feindliche Garnison, wird nach den normalen Bodenregeln gekämpft. Nach der Einnahme bleiben die überlebenden Trupps als Garnison zurück.</p>
+            <p>Wer die Station kontrolliert, kann ihre Flotte für {{ stationTribute }} Geld pro Runde übernehmen. Zum Rundenwechsel werden die Schiffe am aktuellen Standort neutral. Mit erneutem Tribut übernimmst du die verbliebenen Schiffe wieder.</p>
             <ul>
               <li><b>Blauer Pulsar.</b> Bringt beim ersten Besuch zwei Energie.</li>
               <li><b>Violett-türkiser Nebel.</b> Bringt beim ersten Besuch zwei Geld und gibt +1 auf den höchsten Verteidigungswurf im Orbit.</li>
@@ -1151,7 +1215,7 @@
           <p>Der Info-Button links neben den anderen Buttons auf jeder Spielerkarte zeigt die beiden Fähigkeiten des Volks. Das Kultursymbol öffnet den Kulturvorrat und die aktiven Gesetze. Beide Ansichten kannst du auch bei Bots öffnen.</p>
           <p>Für {{ fleetMoveCulture }} Kultur kannst du dort einen zusätzlichen Flottenzug für das Flottenkonto oder ein Kampfschiff kaufen. Das ist eine freie Aktion. Der zusätzliche Zug gilt in dieser Runde. Für Flüge brauchst du weiterhin Energie.</p>
           <figure class="rulebook-combat-example">
-            <img src="assets/manual/volksmenue.png" alt="Volksansicht der Cephali mit Kulturvorrat, Gesetzen und Forschung." loading="lazy" decoding="async">
+            <img src="assets/manual/volksmenue.png" alt="Volksansicht der Terraner mit Kulturvorrat, Gesetzesstufen, Forschung und Flottenzug-Button." loading="lazy" decoding="async">
             <figcaption>Das Kultursymbol steht am Ende jeder Spielerkarte neben Einheiten und Spielkarten.</figcaption>
           </figure>
           <p>Beim ersten Besuch eines Sektors, deinem ersten Außenposten und deiner ersten Eroberung steht eine Karte zur Wahl. Beim Ziehen kannst du eine Handkarte ersetzen. Das Limit von {{ handLimit }} Karten gilt am Zugende. Tausche über das Symbol in der oberen Kartenecke eine Handkarte gegen die aufgedruckte Ressource.</p>
@@ -1168,7 +1232,7 @@
           <div>
             <h3>Völkerturnier simulieren</h3>
             <p>Öffne <b>Simulation</b> im Hauptmenü und wähle <b>Alle Völker gegeneinander</b>. Ein Durchlauf umfasst 56 Partien. Jede der 28 Paarungen spielt mit demselben Startwert und derselben Bot-Strategie ein Hin- und Rückspiel mit vertauschten Startplätzen.</p>
-            <p>Unter <b>Nach Volk</b> findest du Porträts, Einsätze und Siege. Über den Info-Button öffnest du die Fähigkeit des Volks. <b>Direkte Duelle</b> zeigt jede Paarung. Der Kurztest simuliert eine kleinere Serie. Partien am Rundenlimit zählen als Einsatz ohne Sieg.</p>
+            <p>Unter <b>Nach Volk</b> findest du Porträts, Einsätze und Siege. Über den Info-Button öffnest du die Fähigkeit des Volks. <b>Direkte Duelle</b> zeigt jede Paarung. Der Kurztest simuliert Partien zu zweit oder zu dritt. Partien am Rundenlimit zählen als Einsatz ohne Sieg.</p>
           </div>
           <figure>
             <img src="assets/manual/simulation.png" alt="Simulationsergebnis mit acht Völkerporträts und jeweils 14 Einsätzen." loading="lazy" decoding="async">
@@ -1198,6 +1262,9 @@
         <dt>Heimatwelt</dt><dd>{{ profile.home }}</dd>
         <dt>Kolonie</dt><dd>{{ profile.colony }}</dd>
       </dl>
+          @if (raceDescriptions[race]; as description) {
+            <p><b>{{ description.name }}</b> · {{ description.text }}</p>
+          }
           <h3>Fähigkeiten</h3>
           @for (ability of profile.abilities; track ability.name) {
             <p><b>{{ ability.name }}</b> · {{ ability.text }}</p>
