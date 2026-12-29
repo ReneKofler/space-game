@@ -731,7 +731,7 @@ test('Fünf Welten und die Zentralstation bringen den Sieg frühestens in der Ru
   assert.equal(coronationWorlds,4);
   assert.equal(victoryWorlds,5);
   const worldsAtCoronation = worlds(state,0,victoryWorlds);
-  const colonyEnergy = worldsAtCoronation.filter(tile => tile.kind === 'gas').length * 3;
+  const colonyEnergy = worldsAtCoronation.filter(tile => tile.kind === 'gas').length * 4;
   const energy = state.players[0].balance.energy;
   state.current = 1;
   state.nexusOwner = 0;
@@ -1311,13 +1311,13 @@ test('Das Hauptquartier belegt einen von vier Bauplätzen auf dem Heimatplaneten
 });
 
 test('Jede abgeschlossene Terraforming-Stufe öffnet genau einen Bauplatz auf einem Planeten', () => {
-  for (const [kind,stages] of [['habitat',1],['ore',2],['gas',2]]) {
+  for (const [kind,stages] of [['habitat',1],['ore',2],['gas',3]]) {
     const state = game();
     const tile = state.tiles.find(tile => tile.kind === kind);
     Object.assign(tile,{owner:0,outpost:true,revealed:true,visited:true});
     Object.assign(state.players[0].balance,{energy:6,metal:8,money:4,culture:6});
     assert.equal(terraformRequirement(tile),stages);
-    const base = 4 - stages;
+    const base = 2;
     const build = {kind:'buildProduction',tile:tile.id,building:'bank'};
     const terraform = {kind:'terraform',tile:tile.id};
     for (let stage = 0; stage < stages; stage++) {
@@ -1332,8 +1332,23 @@ test('Jede abgeschlossene Terraforming-Stufe öffnet genau einen Bauplatz auf ei
     }
     state.current = 0;
     assert.ok(beginAction(state,build,2));
-    assert.deepEqual(surfaceSlots(tile),['outpost',null,'bank',null]);
+    assert.deepEqual(surfaceSlots(tile),['outpost',null,'bank',...Array(stages - 1).fill(null)]);
+    assert.equal(beginAction(state,build,base + stages),false);
   }
+});
+
+test('Ältere Gasriesen-Kolonien bleiben beim Laden fertig und bestehende Gebäude belegen das Baulimit', () => {
+  const state = game();
+  const gas = state.tiles.find(tile => tile.kind === 'gas');
+  const planet = state.tiles.find(tile => tile.kind === 'habitat');
+  Object.assign(gas,{owner:0,outpost:true,terraforming:2,terraformArt:races.humans.art});
+  Object.assign(planet,{owner:0,outpost:true,revealed:true,terraforming:1,production:['bank','plant','university']});
+  restoreCampaign(state);
+  assert.equal(isColony(gas),true);
+  assert.equal(surfaceSlots(gas).length,5);
+  assert.equal(surfaceSlots(planet).length,3);
+  assert.equal(planet.production.length,3);
+  assert.equal(beginAction(state,{kind:'buildProduction',tile:planet.id,building:'refinery'}),false);
 });
 
 test('Raumhabitate haben drei Bauplätze und liefern am Rundenende ein Geld', () => {

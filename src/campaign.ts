@@ -312,7 +312,8 @@ export function newCampaign(seats: Seat[], seed: number): CampaignState {
 
 export function terraformRequirement(tile: Tile): number {
   if (tile.kind === 'home') return 0;
-  return tile.kind === 'habitat' ? 1 : tile.kind === 'ore' || tile.kind === 'gas' || tile.spaceHabitat ? 2 : 0;
+  if (tile.kind === 'gas') return 3;
+  return tile.kind === 'habitat' ? 1 : tile.kind === 'ore' || tile.spaceHabitat ? 2 : 0;
 }
 
 export function isColony(tile: Tile): boolean {
@@ -704,20 +705,26 @@ function affordable(player: Player, cost: ActionCost) {
   return resources.every(resource => player.balance[resource] >= (cost[resource] ?? 0));
 }
 
-export function surfaceCapacity(tile: Tile) { return tile.spaceHabitat ? 3 : 4; }
+export function surfaceCapacity(tile: Tile) {
+  if (tile.spaceHabitat) return 3;
+  return tile.kind === 'home' ? 4 : 2 + terraformRequirement(tile);
+}
 
-export function surfaceSlots(tile: Tile): (SurfaceBuilding | null)[] {
+export function surfaceBuildings(tile: Tile): SurfaceBuilding[] {
   const buildings: SurfaceBuilding[] = [];
   if (tile.outpost) buildings.push('outpost');
   if (tile.shipyard) buildings.push('shipyard');
   if (tile.bunker) buildings.push('bunker');
   buildings.push(...tile.production ?? []);
+  return buildings;
+}
+
+export function surfaceSlots(tile: Tile): (SurfaceBuilding | null)[] {
   const capacity = surfaceCapacity(tile);
-  const required = terraformRequirement(tile);
-  const unlocked = tile.spaceHabitat ? capacity : capacity - required + Math.min(tile.terraforming,required);
+  const unlocked = tile.spaceHabitat || tile.kind === 'home' ? capacity : Math.min(capacity,2 + tile.terraforming);
   const slots = Array<SurfaceBuilding | null>(unlocked).fill(null);
   if (tile.kind === 'home') slots[0] = 'headquarters';
-  const unplaced = buildings.filter(building => {
+  const unplaced = surfaceBuildings(tile).filter(building => {
     const site = tile.buildingSites?.[building];
     if (site === undefined || slots[site] !== null) return true;
     slots[site] = building;
@@ -1540,6 +1547,10 @@ export function restoreCampaign(state: CampaignState & { pending?: { bonus: bool
     const home = state.tiles[player.home];
     if (player.race === 'lights') home.spaceHabitat = true;
     if (player.race) home.homeProductionBonus = races[player.race].homeProductionBonus;
+  }
+  for (const tile of state.tiles) {
+    // Older saves marked fully terraformed gas giants with their colony artwork at stage two.
+    if (tile.kind === 'gas' && tile.terraforming === 2 && tile.terraformArt !== undefined) tile.terraforming = 3;
   }
   if (!state.mapVersion) placeWormholes(state);
   if (state.mapVersion === 4) {

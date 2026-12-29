@@ -574,7 +574,7 @@
                 @let surfaceName = tile().spaceHabitat ? 'Habitat-Bauplätze' : 'Planetenoberfläche';
                 <section class="planet-surface" [attr.aria-label]="surfaceName">
                   <h3>{{ surfaceName }}</h3>
-                  <div class="surface-sites" [class.habitat-sites]="tile().spaceHabitat">
+                  <div class="surface-sites">
                     @for (building of sites(); track $index; let i = $index) {
                       <button type="button" class="surface-site" [class.occupied]="!!building"
                         [attr.aria-pressed]="buildSite() === i" [disabled]="!!building" (click)="selectedSite.set(i)">
@@ -590,6 +590,13 @@
                       </button>
                     }
                   </div>
+                  @if (extraBuildings().length) {
+                    <p class="muted">Weitere bestehende Gebäude
+                      @for (building of extraBuildings(); track building) {
+                        <span> · {{ surfaceBuildingNames[building] }}</span>
+                      }
+                    </p>
+                  }
                 </section>
                 <section class="production" aria-label="Produktionsgebäude">
                   <h3>Produktion</h3>
@@ -1125,17 +1132,17 @@
             <h3>Einen Planeten zur Kolonie ausbauen</h3>
             <ol>
               <li>Baue nach der Landung unter <b>Orbit &amp; Aktionen</b> einen <b>Außenposten</b>. Unter <b>Planet &amp; Gebäude</b> kannst du seinen Bauplatz wählen.</li>
-              <li>Starte <b>Terraforming</b> in der Feldansicht. Eine bewohnbare Welt braucht eine Stufe. Erzplaneten und Gasriesen brauchen zwei. Normalerweise kostet jede Stufe eine Energie und ein Metall, die letzte zusätzlich <b>{{ finalTerraformCulture }} Kultur</b>.</li>
-              <li>Ein Außenposten liefert 1 Einheit der Planetenressource pro Runde. Jede abgeschlossene Terraforming-Stufe erhöht diesen Ertrag um 1. Eine bewohnbare Welt steigt damit von 1 auf 2 Kultur, Erzplaneten und Gasriesen von 1 über 2 auf 3 Metall bzw. Energie. Eine am Rundenende fertiggestellte Stufe erhöht die Auszahlung ab dem folgenden Rundenende.</li>
+              <li>Starte <b>Terraforming</b> in der Feldansicht. Bewohnbare Welten haben eine Stufe, Erzplaneten zwei und Gasriesen drei. Normalerweise kostet jede Stufe eine Energie und ein Metall, die letzte zusätzlich <b>{{ finalTerraformCulture }} Kultur</b>.</li>
+              <li>Ein Außenposten liefert 1 Einheit der Planetenressource pro Runde. Jede abgeschlossene Terraforming-Stufe erhöht diesen Ertrag um 1. Eine fertige Kolonie liefert damit 2 Kultur auf einer bewohnbaren Welt, 3 Metall auf einem Erzplaneten oder 4 Energie auf einem Gasriesen. Eine am Rundenende fertiggestellte Stufe erhöht die Auszahlung ab dem folgenden Rundenende.</li>
             </ol>
-            <p>Bewohnbare Welten starten mit drei Bauplätzen, Erzplaneten und Gasriesen mit zwei. Jede abgeschlossene Terraforming-Stufe schaltet einen weiteren Platz frei, bis alle vier verfügbar sind. Heimatplaneten haben vier und Raumhabitate drei Bauplätze. Das Hauptquartier mit integrierter Heimatwerft belegt an jeder Heimatbasis einen Platz. Außenposten, Werften und Bunker brauchen ebenfalls Platz.</p>
+            <p>Kolonisierbare Planeten starten mit zwei Bauplätzen. Auf Terraforming-Stufe 1, 2 und 3 sind insgesamt drei, vier und fünf Plätze verfügbar. Ein Außenposten belegt einen davon. Heimatplaneten haben vier und Raumhabitate drei Bauplätze. Das Hauptquartier mit integrierter Heimatwerft belegt an jeder Heimatbasis einen Platz.</p>
             <p>Produktionsgebäude kosten normalerweise <b>zwei Metall, ein Geld und eine Kultur</b>. Sie liefern eine Ressource pro Runde plus den passenden Standortbonus. Gasriesen geben dem Kernkraftwerk eine zusätzliche Energie, auch die Heimat der Cephali.</p>
             <p>Vollständig terraformierte Planeten nehmen das Aussehen der Heimatwelt ihres Volks an. Alle Völker können in einem geeigneten freien Raumsektor ein Raumhabitat gründen. Die Gründung verbraucht das Forschungsschiff und kostet einen Flottenzug, zwei Energie, zwei Metall und eine Kultur. {{ races.lights.name }} sparen beim ersten zusätzlich gegründeten Habitat ein Metall. Ihre Kulturkosten steigen je Gründung von eins auf zwei, drei und schließlich vier.</p>
             <p>Raumhabitate liefern am Rundenende automatisch 1 Geld, auch das Heimathabitat der Astari. Neue Habitate liefern außerdem Kultur und zählen nach zwei Ausbaustufen als Kolonien für Krönung und Sieg.</p>
             <p>Astari können mit einem Forschungsschiff im Orbit einmal pro Runde je Planet fördern. Bewohnbare Welten ohne Außenposten bringen 1 Kultur, Erzplaneten ohne Außenposten 1 Metall. Die erste Förderung aus dem Orbit pro Runde liefert eine Ressource zusätzlich.</p>
           </div>
           <figure>
-            <img src="assets/manual/kolonie.png" alt="Planetenoberfläche mit Außenposten, freien und gesperrten Bauplätzen sowie vier Produktionsgebäuden zur Auswahl." loading="lazy" decoding="async">
+            <img src="assets/manual/kolonie.png" alt="Planetenoberfläche mit Außenposten, zwei freien und zwei gesperrten Bauplätzen." loading="lazy" decoding="async">
             <figcaption>Beim gesperrten Bauplatz steht die nötige Terraforming-Stufe.</figcaption>
           </figure>
         </section>

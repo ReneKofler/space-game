@@ -409,8 +409,7 @@
   background: radial-gradient(ellipse at 50% 130%, #518385, transparent 75%), linear-gradient(155deg,#173842,#102137 75%);
 }
 .planet-surface h3 { font-size: 15px; }
-.surface-sites { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 6px; align-items: stretch; }
-.surface-sites.habitat-sites { grid-template-columns: repeat(3,minmax(0,1fr)); }
+.surface-sites { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%, 7rem),1fr)); gap: 6px; align-items: stretch; }
 .surface-site {
   display: grid; justify-items: center; align-content: center; gap: 4px; min-height: 65px; padding: 3px;
   border: 1px dashed #88bdca; border-radius: 10px; background: #0b1c2fbf;

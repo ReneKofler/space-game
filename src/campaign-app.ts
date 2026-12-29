@@ -11,7 +11,7 @@ import {
   actionTile, available, battleStrength, beginAction, buyFleetMove, canAttack, canFoundHabitat, canHarvestFrom, chooseCard, civicLawCost, civicLawLevel, civicLaws, describeAction, exchangeCard, fleetMovement, fleetMoveCulture,
   constructionCosts, coronationWorlds, discoveryFinds, finalTerraformCulture, findUnit, finishPlayerRound, flightBlocker, groundOwner, handLimit, hasHostileShips, imperialControl, isBlockaded, isColony,
   isPlayerCount, marketMoneyChange, maxCivicLevel, movementAvailable, movementCost, newCampaign, orbitalHarvestYield, playerCounts, playMarketCredit, playReserve, price, productionBuildings, productionKinds, productionYield,
-  reignRounds, researchCost, rewardReasons, restoreCampaign, rocketLimit, rocketMovesRemaining, roundIncomeDetails, roundMoves, stationTribute, surfaceBuildingNames, surfaceCapacity, surfaceSlots,
+  reignRounds, researchCost, rewardReasons, restoreCampaign, rocketLimit, rocketMovesRemaining, roundIncomeDetails, roundMoves, stationTribute, surfaceBuildingNames, surfaceBuildings, surfaceCapacity, surfaceSlots,
   terraformBlocker, terraformRequirement, transportCapacity, troopCount, troopKinds, troopNames, unitMoves, unitsInFlightRange, vesselName, victoryWorlds, warshipClasses, warshipKinds
 } from './campaign';
 import type { Action, ActionCost, BattleReport, CampaignState, CivicLaw, Pilot, PlayerCount, Seat, Tile, Unit } from './campaign';
@@ -106,6 +106,7 @@ export class CampaignApp implements OnDestroy {
   readonly selected = signal(this.suggestedTile(this.state()));
   readonly tile = computed(() => this.state().tiles[this.selected()]);
   readonly sites = computed(() => surfaceSlots(this.tile()));
+  readonly extraBuildings = computed(() => surfaceBuildings(this.tile()).filter(building => !this.sites().includes(building)));
   readonly lockedSites = computed(() => Array.from(
     {length:surfaceCapacity(this.tile()) - this.sites().length},
     (_,index) => ({
