@@ -37,6 +37,31 @@
   --card-paper: #e7deee;
   --card-ink: #3c2851;
 }
+.playing-card.compact {
+  grid-template-rows: auto auto 1fr auto; grid-template-columns: minmax(0,1fr); padding: 4px; border-radius: 9px;
+}
+.compact .card-illustration { justify-self: center; width: min(100%,var(--event-art-size,140px)); }
+.compact .card-masthead { min-height: 21px; gap: 2px; padding-inline: 3px; font-size: clamp(8px,6.6cqw,10px); letter-spacing: 0; }
+.compact .card-masthead orbita-icon { width: 13px; height: 13px; --icon-size: 13px; }
+.compact .card-rules { gap: 2px; padding: 4px; }
+.compact .card-rules strong { font-size: clamp(12px,9cqw,16px); }
+.compact .card-rules > span, .compact .card-rules small { font-size: clamp(10px,6cqw,12px); line-height: 1.18; }
+.compact .card-imprint { min-height: 17px; gap: 2px; padding-inline: 3px; }
+.summary-card .card-rules {
+  display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: center;
+  min-height: 40px; padding-block: 4px;
+}
+.card-info {
+  width: 24px; height: 24px; padding: 0;
+  border: 1px solid var(--card-edge); border-radius: 6px;
+  color: var(--card-ink); background: color-mix(in srgb,var(--card-paper) 72%,white);
+}
+.card-info:hover { border-color: var(--card-ink); }
+.card-info span { font: 700 13px/1 system-ui,sans-serif; }
+@container (max-width: 103px) {
+  .compact .card-masthead > orbita-icon:first-child { display: none; }
+  .compact .imprint-name { display: none; }
+}
 
 .card-masthead, .card-imprint {
   display: flex;

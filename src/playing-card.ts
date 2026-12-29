@@ -19,7 +19,7 @@ const maneuverIcons: Record<Card, string> = {
   imports: [Amount, Icon],
   template: `
     @let card = face();
-    <span class="playing-card" [attr.data-kind]="card.kind">
+    <span class="playing-card" [class.compact]="compact()" [class.summary-card]="summary()" [attr.data-kind]="card.kind">
       <span class="card-masthead">
         <orbita-icon [name]="card.icon" />
         <span>{{ card.type }}</span>
@@ -37,8 +37,15 @@ const maneuverIcons: Record<Card, string> = {
       <span class="card-illustration" aria-hidden="true" [style.background-position]="position()"></span>
       <span class="card-rules">
         <strong>{{ card.name }}</strong>
-        @if (card.science) { <small>{{ card.science }}</small> }
-        <span>{{ card.text }}</span>
+        @if (summary()) {
+          <button type="button" class="card-info" [attr.aria-label]="'Details zu ' + card.name"
+            [title]="'Details zu ' + card.name" aria-haspopup="dialog" (click)="details.emit()">
+            <span aria-hidden="true">i</span>
+          </button>
+        } @else {
+          @if (card.science) { <small>{{ card.science }}</small> }
+          <span>{{ card.text }}</span>
+        }
       </span>
       <span class="card-imprint">
         @if (card.cost; as cost) {
@@ -56,8 +63,11 @@ const maneuverIcons: Record<Card, string> = {
 })
 export class PlayingCard {
   readonly id = input.required<CardId>();
+  readonly compact = input(false);
+  readonly summary = input(false);
   readonly exchangeMode = input<'symbol' | 'enabled' | 'disabled'>('symbol');
   readonly redeem = output<void>();
+  readonly details = output<void>();
   protected readonly resourceNames = resourceNames;
 
   protected readonly face = computed(() => {

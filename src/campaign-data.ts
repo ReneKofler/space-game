@@ -18,14 +18,14 @@ export const starts = {
 export type StartCard = keyof typeof starts;
 
 export const cards = {
-  reserve: { name: 'Manövertriebwerk', text: 'Gib deinem Raketenkonto einen verbrauchten Flottenzug zurück.', kind: 'order', exchange:'energy' },
+  reserve: { name: 'Manövertriebwerk', text: 'Gib deinem Flottenkonto einen verbrauchten Flottenzug zurück.', kind: 'order', exchange:'energy' },
   pact: { name: 'Marktprämie', text: 'Bringt sofort 1 Geld, ohne einen Zug zu kosten.', kind: 'order', exchange:'metal' },
   evacuate: { name: 'Landungsbefehl', text: '+1 Stärke für einen Bodenangriff. Wähle die Angriffsaktion mit Landungsbefehl.', kind: 'order', exchange:'culture' },
-  refinery: { name: 'Gasraffinerie', text: '+1 Energie bei der Förderung auf diesem Gasriesen.', target: 'Eigener Gasriese',
+  refinery: { name: 'Gasraffinerie', text: '+1 Energie bei der Förderung aus dem Orbit oder beim Rundenertrag eines Außenpostens oder einer Kolonie.', target: 'Eigener Gasriese',
     kind: 'tech', science:'Physik · Energie', metal: 2, money: 1, exchange:'energy' },
-  yard: { name: 'Feldwerft', text: 'Baut auf dieser Welt Erkundungsraketen und Bodeneinheiten.', target: 'Eigener Außenposten außerhalb deiner Heimat',
+  yard: { name: 'Feldwerft', text: 'Baut auf dieser Welt Forschungsschiffe und Bodeneinheiten.', target: 'Eigener Außenposten außerhalb deiner Heimat',
     kind: 'tech', science:'Ingenieurwesen · Metall', metal: 2, money: 2, exchange:'metal' },
-  bastion: { name: 'Orbitalbastion', text: '+1 Stärke bei der Verteidigung des Orbits.', target: 'Eigener Planet oder eigene Raumstation',
+  bastion: { name: 'Orbitalbastion', text: '+1 auf den höchsten Verteidigungswürfel im Orbit (max. 6).', target: 'Eigener Planet oder eigene Raumstation',
     kind: 'tech', science:'Gesellschaft · Kultur', metal: 2, money: 2, exchange:'culture' }
 } as const;
 export type Card = keyof typeof cards;

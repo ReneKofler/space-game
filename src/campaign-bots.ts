@@ -3,9 +3,9 @@ import type { Card } from './campaign-data.ts';
 import { raceIds } from './races.ts';
 import type { Race } from './races.ts';
 import {
-  actionTile, available, battleStrength, beginAction, buyFleetMove, canFoundHabitat, chooseCard, civicLaws, distance, exchangeCard, findUnit, fleetMoveCulture, handLimit,
-  coronationWorlds, finishPlayerRound, isBlockaded, isColony, marketQuote, newCampaign, playerCount, playMarketCredit, playReserve,
-  productionBuildings, productionYield, random, rocketMovesRemaining, terraformRequirement, troopAdvantage, troopCount, troopKinds
+  actionTile, available, battleStrength, beginAction, buyFleetMove, canFoundHabitat, canHarvestFrom, chooseCard, civicLawLevel, civicLaws, distance, exchangeCard, findUnit, fleetMoveCulture, handLimit,
+  coronationWorlds, finishPlayerRound, isBlockaded, isColony, marketMoneyChange, newCampaign, orbitalHarvestYield, playerCount, playMarketCredit, playReserve,
+  productionBuildings, productionYield, random, rocketMovesRemaining, terraformRequirement, transportCapacity, troopAdvantage, troopCount, troopKinds
 } from './campaign.ts';
 import type { Action, CampaignState, Seat, Strategy, Tile, Unit } from './campaign.ts';
 
@@ -38,7 +38,7 @@ function botScore(state: CampaignState, action: Action, strategy: Strategy, own:
   const freeHabitat = targets(state,'habitat').filter(field => field.owner === null);
   const cultureSources = state.tiles.filter(field => field.revealed && field.feature === 'dwarf' &&
     !player.harvested.includes(field.id) && orbitSafe(field));
-  const readyTransport = own.some(unit => unit.cargo);
+  const readyTransport = own.some(unit => unit.embarked?.length);
   const crown = state.imperator?.player;
   const colonyCount = territory.filter(isColony).length;
   const expansion = crown === state.current ? 8 : 0;
@@ -49,7 +49,7 @@ function botScore(state: CampaignState, action: Action, strategy: Strategy, own:
     (isColony(field) || field.terraformPending));
   switch (action.kind) {
     case 'buy': {
-      const {buy} = marketQuote(state,action.resource);
+      const buy = -marketMoneyChange(state,action);
       if (action.resource === 'energy') return balance.energy < 2 && balance.money >= 4 + buy ? 21 : -3;
       if (action.resource === 'metal') return balance.metal < 3 && balance.money >= 3 + buy ? 15 + action.quantity : -5;
       return balance.culture < (voidSettler ? 3 : 2) && balance.money >= 1 + buy && (projects.length > 0 ||
@@ -62,10 +62,10 @@ function botScore(state: CampaignState, action: Action, strategy: Strategy, own:
       return (balance.money < 3 ? 15 : balance.money < 7 ? 8 : 0) + action.quantity;
     }
     case 'troop': {
-      const waiting = own.some(unit => unit.kind === 'rocket' && !unit.cargo && unit.at === tile!.id);
+      const waiting = own.some(unit => transportCapacity(unit) > (unit.embarked?.length ?? 0) && unit.at === tile!.id);
       const defenders = troopCount(tile!);
-      const exposed = state.units.some(unit => unit.owner !== state.current && unit.kind === 'rocket' &&
-        unit.cargo && distance(state.tiles[unit.at],tile!) <= 2);
+      const exposed = state.units.some(unit => unit.owner !== state.current && unit.embarked?.length &&
+        distance(state.tiles[unit.at],tile!) <= 2);
       return (exposed && defenders < 2 ? 22 : 0) + (waiting && !defenders ? 17 : 1) - defenders * 5 -
         2 * troopCount(tile!,action.troop ?? 'infantry');
     }
@@ -73,11 +73,17 @@ function botScore(state: CampaignState, action: Action, strategy: Strategy, own:
       crown !== undefined && crown !== state.current ? 31 :
       rivals.length ? 23 : balance.money >= 6 ? 14 : 8) - interest -
       (action.shipClass === 'fighter' ? 0 : action.shipClass === 'destroyer' ? 2 : 1);
-    case 'rocket': return own.filter(unit => unit.kind === 'rocket').length < 2 ? 24 :
-      territory.length > 3 && !readyTransport ? 8 : 1;
+    case 'rocket': {
+      const rockets = own.filter(unit => unit.kind === 'rocket' && !unit.shuttle).length;
+      return rockets === 0 ? 39 : rockets === 1 ? 25 : territory.length > 3 && !readyTransport ? 8 : 1;
+    }
     case 'outpost': return terraformRequirement(tile!) ? 25 + interest + expansion +
       (tile!.kind === 'habitat' ? 3 : balance.metal < 3 ? 5 : 0) : 5 + interest;
-    case 'habitat': return 30 + expansion - projects.length * 7;
+    case 'habitat': {
+      if (voidSettler) return 30 + expansion - projects.length * 7;
+      const nearbyPlanet = [...freeHabitat,...freeOre].some(field => orbitSafe(field) && distance(field,tile!) <= 1);
+      return 23 + interest + expansion - projects.length * 5 - (nearbyPlanet ? 9 : 0) - (balance.metal < 4 ? 5 : 0);
+    }
     case 'terraform': return 30 + interest + expansion + (tile!.kind === 'habitat' ? 4 : 0) +
       (colonyCount >= coronationWorlds - 1 ? 4 : 0);
     case 'mine': return balance.metal < 5 ? 29 : 16;
@@ -93,21 +99,26 @@ function botScore(state: CampaignState, action: Action, strategy: Strategy, own:
       return 4 + interest + 4 * productionYield(tile!,action.building) + (balance[resource] < 4 ? 5 : 0) +
         (needsUniversity ? (voidSettler ? 23 : 13) : 0);
     }
-    case 'decree': return civicLaws[action.law].resource === 'culture' ? 23 : 15;
+    case 'decree': return (civicLaws[action.law].resource === 'culture' ? 23 : 15) - 4 * civicLawLevel(player,action.law);
     case 'research': return balance.culture >= 5 && player.hand.length < handLimit ? 15 : -9;
-    case 'bombard': return action.target === 'terraform' || action.target === 'suppress' ? 28 + priority(tile!) : 15 + priority(tile!);
+    case 'bombard': {
+      if (action.target === 'destroy') return tile!.owner === crown || strategy === 'aggressive' ? 30 + priority(tile!) : 12;
+      if (action.target === 'surface') return tile!.owner === crown || strategy === 'aggressive' ? 21 : 8;
+      return action.target === 'terraform' || action.target === 'suppress' ? 28 + priority(tile!) : 15 + priority(tile!);
+    }
     case 'tech': return (action.card === 'yard' ? 10 : 9) + interest;
     case 'harvest':
       if (tile!.feature === 'dwarf') return balance.culture < 5 ? (voidSettler ? 33 : 23) : 9;
-      if (tile!.kind === 'gas') return balance.energy < 4 ? 21 : balance.energy < 7 ? 14 : 4;
-      if (tile!.kind === 'ore') return balance.metal < 3 ? 19 + interest : 5;
-      return balance.culture < 4 ? 17 : 6;
+      if (tile!.kind === 'ore') return balance.metal < 5 ? 29 : 9;
+      if (tile!.kind === 'habitat') return balance.culture < 5 ? 25 : 8;
+      return balance.energy < 4 ? 21 : balance.energy < 7 ? 14 : 4;
+    case 'load': return rivals.some(field => distance(field,tile!) <= 3) ? 18 : -1;
     case 'unload': {
       const threatened = fleets.some(unit => distance(state.tiles[unit.at], tile!) === 1);
       return threatened && troopCount(tile!) < 2 ? 13 : -4;
     }
     case 'invade': {
-      const attacker = findUnit(state,action.unit)?.troop ?? 'infantry';
+      const attacker = findUnit(state,action.unit)?.embarked?.[0] ?? 'infantry';
       const guarded = troopKinds.find(kind => troopCount(tile!,kind));
       const match = guarded ? Number(troopAdvantage(attacker,guarded)) - Number(troopAdvantage(guarded,attacker)) : 0;
       return 22 + priority(tile!) + expansion + (strategy === 'aggressive' ? 6 : 0) + match * 7;
@@ -115,7 +126,8 @@ function botScore(state: CampaignState, action: Action, strategy: Strategy, own:
     case 'land': {
       return (tile!.kind === 'ore' && balance.metal < 4 ? 25 :
         tile!.kind === 'habitat' ? 26 :
-        tile!.kind === 'gas' && balance.energy < 5 ? 19 : 14) + interest + expansion - projects.length * 3;
+        tile!.kind === 'gas' && balance.energy < 5 ? 19 : 14) + interest + expansion - projects.length * 3 +
+        (player.race === 'rocks' && tile!.kind === 'ore' ? 7 : 0);
     }
     case 'fly': {
       const unit = findUnit(state, action.unit)!;
@@ -124,6 +136,15 @@ function botScore(state: CampaignState, action: Action, strategy: Strategy, own:
       const visible = destination.revealed;
       const armada = fleets.filter(ship => ship.at === destination.id).length;
       const incoming = own.filter(other => other.id !== unit.id && other.at === destination.id && other.kind === unit.kind).length;
+      if (action.carry || unit.embarked?.length) {
+        const invasionGoals = rivals.filter(field => orbitSafe(field) && (!voidSettler || field.spaceHabitat));
+        const assault = invasionGoals.includes(destination);
+        const approach = toward(from, destination, invasionGoals);
+        const score = (assault ? 32 + priority(destination) : approach > 0 ? 21 : -4) - interest;
+        if (action.carry || assault || approach > 0) {
+          return score - (action.carry && readyTransport ? 8 : 0) - incoming * 5;
+        }
+      }
       if (unit.kind === 'ship') {
         if (ownBlockades.includes(destination)) return 44 + expansion;
         const nexus = state.tiles.find(field => field.feature === 'nexus' && state.nexusOwner !== state.current);
@@ -136,19 +157,16 @@ function botScore(state: CampaignState, action: Action, strategy: Strategy, own:
         if (hostileColonies.includes(destination)) return 23 + priority(destination) - interest - armada;
         return approach > 0 ? (ownBlockades.length ? 34 : imperialTargets.length ? 29 : 18) - incoming * 7 - interest : -6;
       }
-      if (action.carry || unit.cargo) {
-        const rocketGoals = rivals.filter(field => orbitSafe(field) && (!voidSettler || field.spaceHabitat));
-        const assault = rocketGoals.includes(destination);
-        const approach = toward(from, destination, rocketGoals);
-        const score = (assault ? 29 + priority(destination) : approach > 0 ? 15 : -4) - interest;
-        if (action.carry || assault || approach > 0) {
-          return score - (action.carry && readyTransport ? 12 : 0) - incoming * 5;
-        }
-      }
       if (destination.kind === 'asteroid' && visible) return balance.metal < 5 ? 26 - incoming * 10 : 10 - incoming * 10;
+      if (visible && !destination.visited && destination.feature === 'ruins') return 19 - incoming * 8 + interest;
       if (voidSettler) {
         if (cultureSources.includes(destination)) return (balance.culture < 5 ? 34 : 18) - incoming * 10;
-        if (canFoundHabitat(destination)) {
+        if (visible && canHarvestFrom(unit,destination) && orbitalHarvestYield(state,destination) &&
+            !player.harvested.includes(destination.id)) {
+          if (destination.kind === 'ore' && balance.metal < 4) return 27 - incoming * 12;
+          if (destination.kind === 'habitat' && balance.culture < 4) return 25 - incoming * 12;
+        }
+        if (!unit.shuttle && canFoundHabitat(destination)) {
           return 22 - incoming * 8 + (visible ? 1 : 0) - projects.length * 4 +
             toward(from,destination,cultureSources) * (balance.culture < 4 ? 7 : 0);
         }
@@ -159,14 +177,15 @@ function botScore(state: CampaignState, action: Action, strategy: Strategy, own:
           (visible && destination.kind === 'gas' && balance.energy < 5 ? 7 : 0) -
           (incoming ? 8 : 0) + interest;
       }
-      if (destination.kind === 'gas' && balance.energy < 6 && !player.harvested.includes(destination.id)) {
+      if (destination.kind === 'gas' && orbitalHarvestYield(state,destination) && balance.energy < 6 && !player.harvested.includes(destination.id)) {
         return 25 - incoming * 8;
       }
-      if (destination.owner === null && destination.kind !== 'void') {
+      if (!voidSettler && !unit.shuttle && destination.owner === null && destination.kind !== 'void') {
         return (destination.kind === 'ore' && balance.metal < 4 ? 20 :
           destination.kind === 'habitat' ? 21 : destination.kind === 'ore' ? 14 : 8) - incoming * 21 + interest + expansion;
       }
-      const resourceGoal = (balance.energy < 5 ? targets(state,'gas') : [...freeHabitat, ...freeOre])
+      const resourceGoal = (balance.energy < 5 ? targets(state,'gas').filter(field => orbitalHarvestYield(state,field))
+        : unit.shuttle ? [] : [...freeHabitat, ...freeOre])
         .filter(field => orbitSafe(field) && !own.some(rocket => rocket.at === field.id));
       const frontier = state.tiles.filter(field => !field.visited);
       const embark = territory.filter(field => troopCount(field) > 0);

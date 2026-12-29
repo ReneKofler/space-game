@@ -1,6 +1,6 @@
 # Orbita
 
-Orbita ist ein Weltraum-Brettspiel für zwei Spieler. Auf der Startseite wählt ihr für jeden Platz ein Volk und einen Menschen oder Bot. Jede Heimat startet mit zwei Raketen, vier Energie, zwei Metall und einer Kultur.
+Orbita ist ein Weltraum-Brettspiel für zwei Spieler. Auf der Startseite wählt ihr für jeden Platz ein Volk und einen Menschen oder Bot. Jede Heimat startet mit zwei Forschungsschiffen, vier Energie, zwei Metall und einer Kultur.
 
 Die bebilderten **Spielregeln** im Hauptmenü führen vom ersten Flug bis zur Krönung und enthalten die Baukosten und Kampfregeln zum Nachschlagen.
 ## Lokal starten
@@ -33,24 +33,26 @@ Das Google Pixel 8 Pro ist das Referenzgerät für Layout und Bedienung des Mobi
 
 Ihr spielt auf 37 Feldern mit gegenüberliegenden Heimatwelten und einer sichtbaren Zentralstation. Planeten außerhalb der Heimaten bleiben bis zur Erkundung verborgen. Je Spieler gibt es drei besiedelbare Planeten, ein Asteroidenfeld und ein Portal. Ein zusätzlicher Gasriese liegt nahe der Mitte. Pulsare, Nebel, Entdeckungen und Zwergzivilisationen füllen die übrigen Sektoren.
 
+Wer einen Entdeckungssektor zuerst erreicht, birgt einmalig 2 Energie, 2 Metall, 2 Kultur, ein Forschungsschiff oder ein Shuttle. Geborgene Schiffe liegen im Fundsektor und sind ab der nächsten Runde einsatzbereit. Sind die vier gemeinsamen Plätze für Forschungsschiffe und Shuttles belegt, bringt ein Schiffsfund 2 Metall. Shuttles transportieren Bodentruppen und tragen einen Flottenzug pro Runde zum Flottenkonto bei. Für die Gründung von Kolonien braucht ihr Forschungsschiffe.
+
 Ziehe am Desktop das Schiffssymbol auf ein markiertes Zielfeld. Auf dem Handy wischst du vom Schiffssymbol zum Ziel. Ein Klick oder Tipp aufs Feld öffnet die Feldaktionen. Flüge kosten eine Energie und Landungen zwei. Im Kampf wirft jede beteiligte Einheit einen normalen W6. Sortiert die Würfe jeder Seite absteigend und vergleicht sie paarweise. Der niedrigere Wurf eines Paares kostet eine Einheit. Gleichstände und Würfel ohne Gegenüber verursachen keine Verluste. Stärkeboni erhöhen den höchsten Wurf bis höchstens 6. Infanterie kontert Drohnenschwärme, Drohnenschwärme kontern Panzer und Panzer kontern Infanterie.
 
-Beim ersten Besuch in einem Sektor, beim ersten Außenposten und bei der ersten Eroberung könnt ihr eine Karte wählen. Unter **Volk** kostet Forschung zwei Kultur und bietet drei Technologien zur Wahl. Dort könnt ihr mit Kultur auch dauerhafte Gesetze für euren Rundenertrag erlassen. Beim Ziehen könnt ihr eine Karte ersetzen. Das Handkartenlimit von fünf gilt am Zugende. Das Ressourcensymbol oben rechts auf einer Handkarte tauscht sie gegen eine Ressource ein.
+Beim ersten Besuch in einem Sektor, beim ersten Außenposten und bei der ersten Eroberung könnt ihr eine Karte wählen. Unter **Volk** kostet Forschung normalerweise zwei Kultur und bietet drei Technologien zur Wahl. Dort könnt ihr Gesetze in drei Stufen ausbauen. Jede Stufe bringt dauerhaft eine zusätzliche Ressource pro Runde. Energiegesetz und Industrieförderung kosten nacheinander 3, 5 und 7 Kultur, das Bildungsprogramm 4, 6 und 8 Kultur. Beim Ziehen könnt ihr eine Karte ersetzen. Das Handkartenlimit von fünf gilt am Zugende. Das Ressourcensymbol oben rechts auf einer Handkarte tauscht sie gegen eine Ressource ein.
 
-Ihr führt abwechselnd je eine Aktion aus. Jede Rakete bringt zwei Flottenzüge pro Runde aufs gemeinsame Raketenkonto. Mit zwei Raketen kannst du eine Rakete viermal bewegen oder die Züge aufteilen. Kampfschiffe haben je einen eigenen Flottenzug. Unter **Volk** kannst du für zwei Kultur einen zusätzlichen Flottenzug für das Raketenkonto oder ein Kampfschiff kaufen. Der Kauf ist eine freie Aktion und gilt für die aktuelle Runde. Fliegen, landen, bombardieren, Bodentruppen einsetzen und Asteroiden abbauen verbrauchen jeweils einen Flottenzug. Bauen kostet einen Zug. Wenn beide Spieler passen, wird der Ertrag ausgezahlt und die Flottenzüge werden aufgefüllt.
+Ihr führt abwechselnd je eine Aktion aus. Jedes Forschungsschiff bringt zwei Flottenzüge pro Runde aufs gemeinsame Flottenkonto. Mit zwei Forschungsschiffen kannst du ein Forschungsschiff viermal bewegen oder die Züge aufteilen. Kampfschiffe haben je einen eigenen Flottenzug. Unter **Volk** kannst du für zwei Kultur einen zusätzlichen Flottenzug für das Flottenkonto oder ein Kampfschiff kaufen. Der Kauf ist eine freie Aktion und gilt für die aktuelle Runde. Fliegen, landen, bombardieren, Bodentruppen einsetzen und Asteroiden abbauen verbrauchen jeweils einen Flottenzug. Wer einen freien Planeten besiedelt oder eine Gasstation errichtet, verbraucht dabei das Forschungsschiff. Ersatz baut ihr in einer Werft. Wenn beide Spieler passen, wird der Ertrag ausgezahlt und die Flottenzüge werden aufgefüllt.
 
 ## Planeten und Flotten
 
-1. **Ressourcen sammeln.** Die Heimat liefert pro Runde zwei Energie und ein Metall. Ein Asteroidenfeld bringt beim Abbau einmalig drei Metall. Zurückbleibende Trümmer senken bei Angriffen auf dieses Feld jeden Angriffswürfel um eins, bis mindestens 1. Am **Galaktischen Markt** beginnt der Kaufpreis bei zwei Geld und der Verkauf bei einem Geld. Nach je zwei Nettokäufen oder -verkäufen bewegt sich der Kaufpreis der betroffenen Ressource um eins.
+1. **Ressourcen sammeln.** Die Heimat liefert pro Runde zwei Energie und ein Metall. Ein Asteroidenfeld bringt beim Abbau einmalig drei Metall. Zurückbleibende Trümmer senken bei Angriffen auf dieses Feld jeden Angriffswürfel um eins, bis mindestens 1. Öffne den **Galaktischen Markt** über deine Ressourcenanzeige. Der Kaufpreis beginnt bei zwei Geld und der Verkauf bei einem Geld. Nach je zwei Nettokäufen oder -verkäufen bewegt sich der Kaufpreis der betroffenen Ressource um eins.
 2. **Werft finden oder bauen.** Tippe auf deine Heimat und öffne **Planet & Gebäude**. Dort gibt es bereits eine Werft. Für eine Werft auf einem anderen Planeten brauchst du erst einen eigenen Außenposten.
-3. **Auftrag wählen.** Wähle eine Rakete, einen Jäger, einen Kreuzer oder einen Zerstörer. Der Bau verbraucht einen Zug. Das neue Schiff kann ab der nächsten Runde fliegen. Pro Spieler sind bis zu vier Raketen und drei eigene Kampfschiffe möglich.
+3. **Auftrag wählen.** Wähle ein Forschungsschiff, einen Jäger, einen Kreuzer oder einen Zerstörer. Der Bau verbraucht einen Zug. Das neue Schiff kann ab der nächsten Runde fliegen. Jeder Spieler hat vier gemeinsame Plätze für Forschungsschiffe und Shuttles sowie drei Plätze für eigene Kampfschiffe.
 
 | Bauauftrag | Kosten | Wo? |
 |---|---|---|
 | Jäger | 2 Metall + 3 Geld | Heimatwerft oder selbst gebaute Werft |
 | Kreuzer | 3 Metall + 3 Geld | Heimatwerft oder selbst gebaute Werft |
 | Zerstörer | 4 Metall + 3 Geld | Heimatwerft oder selbst gebaute Werft |
-| Rakete | 2 Metall + 3 Geld | Werft oder Feldwerft |
+| Forschungsschiff | 2 Metall + 3 Geld | Werft oder Feldwerft |
 | Außenposten | 1 Metall + 1 Geld + 1 Kultur | Eigener besiedelter Planet |
 | Werft | 2 Metall + 2 Geld + 1 Kultur | Eigener Außenposten |
 | Bunker | 2 Metall + 1 Geld + 1 Kultur | Eigener Außenposten |
@@ -59,30 +61,34 @@ Ihr führt abwechselnd je eine Aktion aus. Jede Rakete bringt zwei Flottenzüge 
 | Drohnenschwarm | 1 Metall + 2 Geld | Werft oder Feldwerft |
 | Raumstation | 2 Metall + 1 Geld | Feldaktionen in einem leeren Sektor mit eigenem Schiff |
 
-Mit dem **Kampfschiff-Symbol** neben den Spielkarten öffnest du die Einheitenübersicht eines Spielers. Sie zeigt Raketen, Kampfschiffe, Raumstationen und alle Bodentrupps, aufgeteilt nach Typ und Einsatzort (Garnison oder an Bord).
+Mit dem **Kampfschiff-Symbol** neben den Spielkarten öffnest du die Einheitenübersicht eines Spielers. Sie zeigt Forschungsschiffe, Kampfschiffe, Raumstationen und alle Bodentrupps, aufgeteilt nach Typ und Einsatzort (Garnison oder an Bord).
 
-Unter **Planet & Gebäude** hat jede Oberfläche drei Bauplätze. Baue einen Außenposten, eine Werft, einen Bunker oder ein Produktionsgebäude auf einem freien Platz. Produktionsgebäude kosten je zwei Metall, ein Geld und eine Kultur. Heimatwelten geben der Bank, Gasriesen dem Kraftwerk, Erzplaneten der Raffinerie und bewohnbare Welten der Universität je einen zusätzlichen Ertrag. Der Rundenertrag in der Spielerleiste berücksichtigt diese Gebäude und Blockaden.
+Öffne auf einer eigenen Welt **Orbit & Aktionen**, um einen Bodentrupp in ein startbereites Kampfschiff oder Shuttle einzuladen. Ein Jäger oder Shuttle fasst einen Trupp, ein Kreuzer zwei und ein Zerstörer drei. Das Einladen kostet einen Flottenzug. Über die Feldaktionen am Ziel kannst du Einladen und Flug auch in einem Flottenzug verbinden. Bei einem Bodenangriff würfelt jeder Trupp an Bord einmal.
 
-Die **Feldwerft** ist eine Technologiekarte für einen eigenen Außenposten. Sie dient dem Bau von Raketen und Bodentruppen. Das erste Bombardement legt die Produktion lahm. Weitere Bombardements können Gebäude zerstören oder Terraforming zurücksetzen.
+Bewohnbare Welten starten mit zwei Bauplätzen, Erzplaneten und Gasriesen mit einem. Jede abgeschlossene Terraforming-Stufe schaltet einen weiteren Platz frei, bis alle drei verfügbar sind. Heimatwelten haben drei und Raumhabitate zwei freigeschaltete Bauplätze. Baue einen Außenposten, eine Werft, einen Bunker oder ein Produktionsgebäude auf einem freien Platz. Produktionsgebäude kosten je zwei Metall, ein Geld und eine Kultur. Heimatwelten geben der Bank, Gasriesen dem Kraftwerk, Erzplaneten der Raffinerie und bewohnbare Welten der Universität je einen zusätzlichen Ertrag. Der Rundenertrag in der Spielerleiste berücksichtigt diese Gebäude und Blockaden.
+
+Die **Feldwerft** ist eine Technologiekarte für einen eigenen Außenposten. Sie dient dem Bau von Forschungsschiffen und Bodentruppen. Das erste Bombardement legt die Produktion lahm. Das zweite beschädigt ein Gebäude oder setzt Terraforming zurück. Sind keine solchen Ziele vorhanden, kann ein Zerstörer die Oberfläche verwüsten. Solange die Produktion lahmgelegt ist, kann ein Zerstörer den beschädigten Planeten mit einem dritten Angriff dauerhaft zerstören. In den Planetentrümmern kannst du eine Raumstation errichten.
 
 Über **Spielkarten → Installieren** wählst du das Ziel für eine Technologie aus deiner Hand. Die Installation kostet einen Zug und die aufgedruckten Ressourcen. Danach liegt die Karte am Ziel und gibt einen Platz in der Hand frei. Gasraffinerien gehören auf eigene Gasriesen, Feldwerften auf eigene Außenposten und Orbitalbastionen auf eigene Planeten oder Raumstationen. Dieselbe Technologie kann auf mehreren Zielen installiert sein.
 
-**Raumstationen** sperren ihren Sektor für fremde Raketen. Sie zählen im Orbitalkampf als Verteidiger und fangen den ersten Treffer ab. Eigene Kreuzer erhalten dort +1 auf ihren Würfel, und der Ausbau auf Stufe 2 stärkt den höchsten Verteidigungswurf. Jäger kontern Zerstörer, Zerstörer kontern Kreuzer und Kreuzer kontern Jäger.
+**Raumstationen** sperren ihren Sektor für fremde Forschungsschiffe. Sie zählen im Orbitalkampf als Verteidiger und fangen den ersten Treffer ab. Eigene Kreuzer erhalten dort +1 auf ihren Würfel, und der Ausbau auf Stufe 2 stärkt den höchsten Verteidigungswurf. Jäger kontern Zerstörer, Zerstörer kontern Kreuzer und Kreuzer kontern Jäger.
 
 Wer die **Galaktische Zentralstation** mit einem Kampfschiff sichert, kann ihre Flotte pro Runde für zwei Geld übernehmen. Zum Rundenwechsel wird die Stationsflotte neutral und bleibt an ihren Positionen.
 
 ## Terraforming, Imperator und Sieg
 
-Baue auf einer besiedelten Welt einen Außenposten, um mit dem Terraforming zu beginnen. Bewohnbare Welten brauchen eine Stufe. Erzplaneten und Gasriesen brauchen zwei. Jede Stufe kostet eine Energie und ein Metall. Die letzte Stufe kostet zusätzlich zwei Kultur und macht die Welt zur Kolonie. Vollständig terraformierte Welten liefern pro Runde zwei Einheiten ihrer Planetenressource. Kampfschiffe im feindlichen Orbit unterbrechen den Ertrag und pausieren laufende Arbeiten. Eroberte Welten behalten ihren Fortschritt. Die Startheimat ist geschützt.
+Baue auf einer besiedelten Welt einen Außenposten, um mit dem Terraforming zu beginnen. Bewohnbare Welten brauchen eine Stufe. Erzplaneten und Gasriesen brauchen zwei. Jede Stufe kostet eine Energie und ein Metall. Die letzte Stufe kostet zusätzlich zwei Kultur und macht die Welt zur Kolonie. Am Rundenende liefern Außenposten automatisch eine und fertige Kolonien zwei Einheiten ihrer Ressource. Für die manuelle Förderung auf Gasriesen und Zwergzivilisationen brauchst du ein Forschungsschiff oder ein Shuttle im Orbit. Kampfschiffe im feindlichen Orbit unterbrechen den Ertrag und pausieren laufende Arbeiten. Eroberte Welten behalten ihren Fortschritt. Die Startheimat ist geschützt.
 
 - Der freie Thron wird am Rundenende vergeben. Wer mindestens vier vollständig terraformierte Welten hat, kann gekrönt werden. Bei mehreren Kandidaten entscheidet die Anzahl terraformierter Welten und bei Gleichstand die Zugreihenfolge der nächsten Runde.
 - Der Imperator erhält pro Runde eine zusätzliche Energie und bei Angriffen einen zusätzlichen Stärkepunkt.
 - Der Imperator hat nach der Krönung drei Runden Zeit. Er gewinnt am Rundenende mit mindestens fünf vollständig terraformierten Welten ohne Blockade.
 - Sinkt sein Besitz auf höchstens drei vollständig terraformierte Welten, verliert er den Titel sofort. Nach Ablauf der Amtsfrist kann er erst wieder gekrönt werden, wenn er eine weitere terraformierte Welt hinzugewinnt.
 
-Vollständig terraformierte Planeten gleichen sich der Heimatwelt ihres Volks an. Astari gründen Raumhabitate. Nach zwei Ausbaustufen zählen sie als terraformierte Kolonien.
+Vollständig terraformierte Planeten gleichen sich der Heimatwelt ihres Volks an. Alle Völker können mit einem Forschungsschiff in einem geeigneten freien Raumsektor ein Raumhabitat gründen. Die Gründung kostet einen Flottenzug, zwei Energie, zwei Metall und eine Kultur. Astari zahlen für ihr erstes Habitat nur eine Energie und für jedes weitere zusätzlich ein Metall. Habitate liefern Kultur und zählen nach zwei Ausbaustufen als Kolonien. Astari können mit ihrem Forschungsschiff einmal pro Runde auf bewohnbaren Welten ohne Außenposten zwei Kultur und auf Erzplaneten ohne Außenposten zwei Metall direkt aus dem Orbit fördern.
 
 **Simulation** lässt Bots dieselben Regeln spielen. Im Modus **Alle Völker gegeneinander** umfasst jeder Durchlauf 56 Partien. Jede der 28 Paarungen tritt mit vertauschten Startplätzen und demselben Startwert und Bot-Verhalten zweimal an. Die Auswertung zeigt Siege pro Volk, Startposition, Bot-Strategie und direktem Duell. Der Kurztest erlaubt eine frei wählbare Serienlänge aus den angebotenen Partiezahlen.
+
+Vor Einführung des Verbrauchs von Forschungsschiffen bei der Besiedlung wurden mit den Startwerten 30973, 84217 und 117069 je sechs Durchläufe bis Runde 40 simuliert. Die Startplätze wurden getauscht und die Bot-Strategien variiert. Über insgesamt 1.008 Partien und 252 Einsätze pro Volk lagen die Siegquoten zwischen 44,4 % und 54,4 %. 25 Partien endeten am Rundenlimit. Der Info-Button auf jeder Spielerkarte und in der Simulationsauswertung zeigt beide Fähigkeiten.
 
 ## Illustrationen
 
