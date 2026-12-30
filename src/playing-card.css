@@ -119,6 +119,9 @@
   border: 1px solid var(--card-edge);
 }
 
+.card-illustration img { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; }
+.card-illustration:has(img) { background-image: none; }
+
 .card-rules {
   display: grid;
   align-content: start;

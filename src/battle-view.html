@@ -34,8 +34,12 @@
     @let face = visibleFace(value,row,side);
     <span class="combat-die" [class.defender-die]="side === 1" role="img"
       [attr.aria-label]="rolling() ? 'Würfelt' : (side === 0 ? 'Angriff ' : 'Verteidigung ') + face">
-      @for (pip of pips[face]; track pip) {
-        <i [style.grid-row]="math.ceil(pip / 3)" [style.grid-column]="1 + (pip - 1) % 3"></i>
+      @if (face > 6) {
+        <b class="boosted-face">{{ face }}</b>
+      } @else {
+        @for (pip of pips[face]; track pip) {
+          <i [style.grid-row]="math.ceil(pip / 3)" [style.grid-column]="1 + (pip - 1) % 3"></i>
+        }
       }
     </span>
   } @else {
@@ -47,11 +51,12 @@
     <b>Verluste</b>
     <span>{{ attacker() }} −{{ result.attackerLosses }} · {{ defender() }} −{{ result.defenderLosses }}</span>
     @if (result.attackBonus || result.defenseBonus) {
-      <small>Bonus auf den höchsten Wurf (max. 6) · Angriff +{{ result.attackBonus }} · Verteidigung +{{ result.defenseBonus }}</small>
+      <small>Bonus auf den höchsten Wurf · Angriff +{{ result.attackBonus }} · Verteidigung +{{ result.defenseBonus }}</small>
     }
     @if (result.shipBonuses && !result.attackUnits) {
       <small>Die Würfelwerte enthalten Boni für Schiffsklassen oder Kreuzer an der Sternenbasis.</small>
     }
+    @if (result.jammed) { <small>Störsender · Höchster Verteidigungswurf neu gewürfelt</small> }
     @if (result.debrisPenalty) {
       <small>Asteroidentrümmer · −1 auf jeden Angriffswürfel (mind. 1)</small>
     }

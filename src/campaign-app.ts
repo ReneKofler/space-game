@@ -2,20 +2,22 @@ import { afterRenderEffect, Component, computed, effect, ElementRef, OnDestroy, 
 import { NgTemplateOutlet } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Amount, Icon } from './graphics';
-import { cardArtworkPosition, PlayingCard } from './playing-card';
+import { cardArtworkImage, cardArtworkPosition, PlayingCard } from './playing-card';
 import { BattleView } from './battle-view';
 import { raceDescriptions, raceIds, races } from './races';
 import { cardCopiesPerType, cardIds, cards, colors, planetKinds, resourceNames, resources, starts, worldTypes } from './campaign-data';
 import type { Resource } from './campaign-data';
-import { botTurn, racePairings, roundRobinGames, simulateOne, simulateRoundRobinGame, simulationStats, strategyNames } from './campaign-bots';
+import { battleTarget, botTurn, strategyNames } from './campaign-bots';
+import { abilitySampleLimit } from './simulation';
+import type { AbilityResult, SimulationConfig, SimulationReport } from './simulation';
 import {
-  actionTile, available, battleStrength, beginAction, buyFleetMove, canAttack, canFoundHabitat, canHarvestFrom, chooseCard, choosePortalExit, civicLawCost, civicLawLevel, civicLaws, describeAction, exchangeCard, fleetMovement, fleetMoveCulture,
-  constructionCosts, coronationWorlds, discoveryFinds, finalTerraformCulture, findUnit, finishPlayerRound, fleetAcademyBlocker, fleetAcademyColonies, fleetAcademyCost, flightBlocker, freeSurfaceSite, groundOwner, handLimit, hasHostileShips, headquartersIncome, imperialControl, isBlockaded, isColony,
-  isPlayerCount, marketMoneyChange, maxCivicLevel, movementAvailable, movementCost, newCampaign, orbitalHarvestYield, outpostIncome, playerCounts, playMarketCredit, playReserve, portalExits, price, productionBuildings, productionKinds, productionYield,
-  reignRounds, researchCost, rewardCardActions, rewardReasons, restoreCampaign, rocketLimit, rocketMovesRemaining, roundIncomeDetails, roundMoves, siteCultureSurcharge, stationTribute, surfaceBuildingNames, surfaceBuildings, surfaceCapacity, surfaceSlots,
-  terraformBlocker, terraformRequirement, transportCapacity, troopCount, troopKinds, troopNames, unitMoves, unitsInFlightRange, useRewardCard, vesselName, victoryWorlds, warshipClasses, warshipKinds
+  abilityRace, actionTile, available, availableResearchCards, battleStrength, beginAction, buyFleetMove, canAttack, canRaidResearchShips, canFoundHabitat, canHarvestFrom, chooseCard, choosePortalExit, civicLawCost, civicLawLevel, civicLaws, describeAction, exchangeCard, extraStartResources, fleetMovement, fleetMoveCulture,
+  combatDieCap, constructionCosts, coronationWorlds, discoveryFinds, dwarfCultureYield, finalTerraformCulture, findUnit, finishPlayerRound, fleetAcademyBlocker, fleetAcademyColonies, fleetAcademyCost, flightBlocker, freeSurfaceSite, groundOwner, handLimit, handLimitCardActions, hasHostileShips, headquartersIncome, imperialControl, isBlockaded, isColony,
+  isPlayerCount, marketMoneyChange, maxCivicLevel, moneyProduction, movementAvailable, movementCost, newCampaign, orbitalHarvestYield, outpostIncome, playerCounts, portalExits, price, productionBuildings, productionKinds, productionYield,
+  playerTroops, reignRounds, researchCost, rewardCardActions, rewardReasons, restoreCampaign, rocketLimit, roundIncomeDetails, sectorIncome, shipCount, surfaceCultureCost, stationTribute, surfaceBuildingNames, surfaceBuildings, surfaceCapacity, surfaceSlots,
+  terraformBlocker, terraformRequirement, transportCapacity, troopCount, troopKinds, troopLimits, troopNames, unitMoves, unitsInFlightRange, useHandLimitCard, useRewardCard, vesselName, victoryWorlds, warshipClasses, warshipKinds, warshipLimits
 } from './campaign';
-import type { Action, ActionCost, BattleReport, CampaignState, CivicLaw, Pilot, PlayerCount, RewardCardAction, Seat, SurfaceBuilding, Tile, TroopKind, Unit, WarshipClass } from './campaign';
+import type { Action, ActionCost, BattleReport, CampaignState, CivicLaw, Pilot, PlayerCount, RewardCardAction, Seat, StartRules, SurfaceBuilding, Tile, TroopKind, Unit, WarshipClass } from './campaign';
 import type { Card, StartCard } from './campaign-data';
 import type { Race } from './races';
 import type { Simulation, Statistic } from './campaign-bots';
@@ -38,10 +40,10 @@ function raceSeatName(roster: readonly (Race | undefined)[], index: number) {
   const shared = roster.some((other,seat) => seat !== index && other === race);
   return races[race].name + (shared ? ' ' + (index + 1) : '');
 }
-type Panel = 'simulation' | 'rules' | 'fleet' | 'log' | 'civics';
+type Panel = 'simulation' | 'rules' | 'log' | 'civics';
 type ActionPanel = 'tile' | 'market' | 'cards';
 type ConstructionGuideEntry = { name: string; cost: ActionCost; location: string; artwork?: string };
-type SectorForces = { owner: number; rockets: number; shuttles: number; ships: number; ground: number; cargo: number;
+type SectorForces = { owner: number; rockets: number; ships: number; ground: number; cargo: number; mercenaries: number[];
   shipClasses: Partial<Record<WarshipClass,number>>; troopCargo: Partial<Record<TroopKind,number>> };
 type UnitMarker = { icon: string; label: string; count: number; owner: number | null };
 type Flight = Extract<Action,{kind:'fly'}>;
@@ -49,10 +51,15 @@ type FlightGesture = {
   pointer: number; origin: number; icon: string; startX: number; startY: number;
   x: number; y: number; dragging: boolean; target?: number;
 };
-const buildingActions = new Set<Action['kind']>(['shipyard','bunker','tech']);
+const buildingActions = new Set<Action['kind']>(['bunker','tech']);
+const actionsKeepingSectorOpen = new Set<Action['kind']>([
+  'outpost','terraform','shipyard','bunker','station','upgradeStation','buildProduction',
+  'habitat','tech','ship','rocket','troop','load','unload'
+]);
+const flightActions = new Set<Action['kind']>(['fly','academyAssault']);
 const unitActions = new Set<Action['kind']>(['rocket','ship','troop','load','unload']);
 const buildingArt: Record<SurfaceBuilding,string> = {
-  headquarters:'headquarters',outpost:'outpost',shipyard:'shipyard',bunker:'bunker',
+  headquarters:'headquarters',outpost:'outpost',bunker:'bunker',
   bank:'bank',plant:'power-plant',refinery:'metal-refinery',university:'university'
 };
 const troopArt: Record<TroopKind,string> = {infantry:'infantry',tank:'tank',swarm:'drone-swarm'};
@@ -60,10 +67,10 @@ const buildingNotes: Partial<Record<Action['kind'],string>> = {
   land: 'Das Forschungsschiff wird für die Besiedlung verbraucht.',
   habitat: 'Das Forschungsschiff wird für die Gründung verbraucht. Nach zwei Ausbaustufen zählt das Habitat als Kolonie.',
   outpost: 'Liefert Rohstoffe und ermöglicht Terraforming.',
-  shipyard: 'Ermöglicht den Bau von Forschungsschiffen und Kampfschiffen sowie die Rekrutierung von Bodentruppen.',
+  shipyard: 'Ermöglicht Schiffbau und Rekrutierung. Belegt keinen Bauplatz auf der Oberfläche.',
   bunker: 'Fängt bei einem Bodenangriff den ersten Treffer ab.',
-  station: 'Sperrt den Sektor für fremde Forschungsschiffe und fängt den ersten Orbit-Treffer ab.',
-  upgradeStation: '+1 auf den höchsten Verteidigungswürfel im Orbit (max. 6).'
+  station: 'Sperrt den Sektor für feindliche Forschungsschiffe. Verteidigt den Orbit mit einem Würfel.',
+  upgradeStation: '+1 auf den höchsten Verteidigungswürfel im Orbit.'
 };
 type ChromeInstallPrompt = Event & { prompt(): Promise<{ outcome: 'accepted' | 'dismissed' }> };
 
@@ -114,7 +121,10 @@ export class CampaignApp implements OnDestroy {
     const state = this.state();
     return state.players.map((_,owner) => fleetMovement(state,owner));
   });
-  readonly currentRocketMoves = computed(() => rocketMovesRemaining(this.state(),this.state().current));
+  readonly currentFleetMoves = computed(() => this.fleetMoves()[this.state().current].free);
+  readonly rocketLimit = rocketLimit;
+  readonly troopLimits = troopLimits;
+  readonly warshipLimits = warshipLimits;
   readonly selected = signal(this.suggestedTile(this.state()));
   readonly tile = computed(() => this.state().tiles[this.selected()]);
   readonly sites = computed(() => surfaceSlots(this.tile()));
@@ -130,10 +140,11 @@ export class CampaignApp implements OnDestroy {
     ? 'Die nächste abgeschlossene Terraforming-Stufe öffnet einen Bauplatz.'
     : 'Alle Bauplätze sind belegt.');
   readonly buildingArt = buildingArt;
+  readonly shipyardArt = 'orbital-shipyard';
   readonly troopArt = troopArt;
   readonly warshipClasses = warshipClasses;
   readonly warshipKinds = warshipKinds;
-  readonly siteCultureSurcharge = siteCultureSurcharge;
+  siteCultureSurcharge(site: number) { return surfaceCultureCost(this.state(),this.tile(),site); }
   readonly buildSite = computed(() => {
     const slot = this.selectedSite();
     return slot !== undefined && slot > 0 && this.sites()[slot] === null ? slot : freeSurfaceSite(this.sites());
@@ -150,12 +161,15 @@ export class CampaignApp implements OnDestroy {
   readonly rewardTarget = signal<number | null>(null);
   readonly rewardActions = computed(() => {
     const state = this.state();
+    if (state.discarding) return this.current().hand.map((_,index) => handLimitCardActions(state,index));
     return state.offer?.cards.map((_,index) => rewardCardActions(state,index)) ?? [];
   });
   readonly rewardChoice = computed(() => {
     const index = this.rewardTarget();
-    const offer = this.state().offer;
-    return index === null || !offer ? undefined : {index,card:offer.cards[index],actions:this.rewardActions()[index]};
+    if (index === null) return undefined;
+    const state = this.state();
+    const card = (state.discarding ? this.current().hand : state.offer?.cards)?.[index];
+    return card ? {index,card,actions:this.rewardActions()[index]} : undefined;
   });
   readonly paused = signal(false);
   readonly panel = signal<Panel>('rules');
@@ -164,32 +178,26 @@ export class CampaignApp implements OnDestroy {
   readonly cardDetailsName = computed(() => ({...starts,...cards})[this.cardDetails()].name);
   readonly cardPlayer = computed(() => this.state().players[this.cardSeat()]);
   readonly canPlayHand = computed(() => this.cardsPage() && this.activeHuman() && this.state().current === this.cardSeat());
-  readonly restorableRocket = computed(() => this.state().units.find(unit =>
-    unit.owner === this.cardSeat() && unit.kind === 'rocket' && !unit.commissioning && unit.moves < roundMoves(unit)));
+  readonly cardExchangeNotice = signal('');
+  private cardExchangeTimer?: ReturnType<typeof setTimeout>;
   readonly civicSeat = signal(0);
   readonly civicPlayer = computed(() => this.state().players[this.civicSeat()]);
   readonly canManageCivics = computed(() => this.activeHuman() && this.state().current === this.civicSeat() && !this.actionOpen());
   readonly fleetMoveCulture = fleetMoveCulture;
   readonly maxCivicLevel = maxCivicLevel;
-  readonly fleetMovePicker = signal(false);
-  readonly civicFleet = computed(() => {
-    const units = this.state().units.filter(unit => unit.owner === this.civicSeat() && !unit.commissioning);
-    const rocket = units.find(unit => unit.kind === 'rocket');
-    return rocket ? [rocket,...units.filter(unit => unit.kind === 'ship')] : units;
-  });
   readonly fleetMoveBlocker = computed(() => {
-    if (!this.civicFleet().length) return 'Kein einsatzbereites Schiff.';
+    if (!this.state().units.some(unit => unit.owner === this.civicSeat() && !unit.commissioning)) return 'Kein einsatzbereites Schiff.';
     if (!this.canManageCivics()) return 'Im eigenen Zug verfügbar.';
     const missingCulture = fleetMoveCulture - this.civicPlayer().balance.culture;
     return missingCulture > 0 ? 'Fehlt · ' + missingCulture + ' Kultur' : undefined;
   });
-  readonly civicRocketMoves = computed(() => rocketMovesRemaining(this.state(),this.civicSeat()));
   readonly civicOptions = computed(() => (Object.keys(civicLaws) as CivicLaw[]).map(law => ({
     ...civicLaws[law], law, level:civicLawLevel(this.civicPlayer(),law), cost:civicLawCost(this.civicPlayer(),law),
     enabled:this.canManageCivics() && this.moves().some(move => move.kind === 'decree' && move.law === law)
   })));
   readonly canResearch = computed(() => this.canManageCivics() && this.moves().some(move => move.kind === 'research'));
-  readonly researchCulture = computed(() => researchCost(this.civicPlayer().race));
+  readonly researchCulture = computed(() => researchCost(abilityRace(this.state(),this.civicSeat())));
+  readonly researchChoices = computed(() => Math.min(3,availableResearchCards(this.state())));
   readonly fleetAcademyCost = fleetAcademyCost;
   readonly fleetAcademyColonies = fleetAcademyColonies;
   readonly academyBlocker = computed(() => fleetAcademyBlocker(this.state(),this.civicSeat()) ??
@@ -209,28 +217,6 @@ export class CampaignApp implements OnDestroy {
       }];
     });
   });
-  readonly fleetSeat = signal(0);
-  readonly fleetPlayer = computed(() => this.state().players[this.fleetSeat()]);
-  readonly fleetOverview = computed(() => {
-    const state = this.state();
-    const seat = this.fleetSeat();
-    const units = state.units.filter(unit => unit.owner === seat);
-    const worlds = state.tiles.filter(tile => groundOwner(state,tile) === seat);
-    const troops = troopKinds.map(kind => ({
-      kind,
-      stationed: worlds.reduce((total,tile) => total + troopCount(tile,kind),0),
-      aboard: units.flatMap(unit => unit.embarked ?? []).filter(troop => troop === kind).length
-    }));
-    return {
-      rockets: units.filter(unit => unit.kind === 'rocket' && !unit.shuttle).length,
-      shuttles: units.filter(unit => unit.shuttle).length,
-      rocketMoves: rocketMovesRemaining(state,seat),
-      warships: units.filter(unit => unit.kind === 'ship').length,
-      ground: troops.reduce((total,troop) => total + troop.stationed + troop.aboard,0),
-      stations: state.tiles.filter(tile => tile.stationOwner === seat).length,
-      troops, units
-    };
-  });
   readonly ownHandVisible = computed(() => {
     const state = this.state();
     return this.cardPlayer().pilot === 'human' &&
@@ -241,6 +227,7 @@ export class CampaignApp implements OnDestroy {
   readonly cardIds = cardIds;
   readonly cardCopiesPerType = cardCopiesPerType;
   readonly cardArtworkPosition = cardArtworkPosition;
+  readonly cardArtworkImage = cardArtworkImage;
   readonly resourceNames = resourceNames;
   readonly starts = starts;
   readonly colors = colors;
@@ -260,11 +247,13 @@ export class CampaignApp implements OnDestroy {
   readonly troopNames = troopNames;
   readonly troopCount = troopCount;
   readonly resources = resources;
+  readonly battleTarget = battleTarget;
   readonly reignRounds = reignRounds;
   readonly coronationWorlds = coronationWorlds;
   readonly victoryWorlds = victoryWorlds;
   readonly isColony = isColony;
   readonly terraformRequirement = terraformRequirement;
+  readonly dwarfCultureYield = dwarfCultureYield;
   readonly finalTerraformCulture = finalTerraformCulture;
   readonly strategies = strategyNames;
   readonly pilots: { value: Pilot; label: string }[] = [
@@ -284,23 +273,39 @@ export class CampaignApp implements OnDestroy {
   readonly raceDescriptions = raceDescriptions;
   readonly raceIds = raceIds;
   readonly stationTribute = stationTribute;
+  readonly combatDieCap = combatDieCap;
+  readonly stationProduction = computed(() => {
+    const state = this.state();
+    return state.nexusOwner === undefined ? 0 : moneyProduction(state,state.nexusOwner);
+  });
+  readonly sectorProduction = computed(() => {
+    const sources = sectorIncome(this.state(),this.tile(),true);
+    return resources.map(resource => ({resource,amount:sources.reduce((sum,entry) =>
+      sum + (entry.resource === resource ? entry.amount : 0),0)})).filter(item => item.amount > 0);
+  });
+  biosphereFrom: Resource = 'culture';
+  biosphereTo: Resource = 'money';
+  readonly hasBiosphere = computed(() => abilityRace(this.state()) === 'mycelia');
+  exchangeBiosphere() { this.take({kind:'biosphere',from:this.biosphereFrom,to:this.biosphereTo}); }
   readonly sectorPortraits = sectorPortraits;
   readonly unitGuide: ConstructionGuideEntry[] = [
-    ...warshipKinds.map(kind => ({name:warshipClasses[kind].name,cost:warshipClasses[kind],location:'Heimatwerft oder selbst gebaute Werft',artwork:kind})),
-    { name:'Forschungsschiff', cost:constructionCosts.rocket, location:'Werft oder Feldwerft', artwork:'research-ship' },
-    { name:'Infanterie', cost:constructionCosts.troop, location:'Werft oder Feldwerft', artwork:'infantry' },
-    { name:'Panzer', cost:constructionCosts.tank, location:'Werft oder Feldwerft', artwork:'tank' },
-    { name:'Drohnenschwarm', cost:constructionCosts.swarm, location:'Werft oder Feldwerft', artwork:'drone-swarm' }
+    ...warshipKinds.map(kind => ({name:warshipClasses[kind].name,cost:warshipClasses[kind],location:'Eigene Orbitalwerft',artwork:kind})),
+    { name:'Forschungsschiff', cost:constructionCosts.rocket, location:'Eigene Orbitalwerft', artwork:'research-ship' },
+    { name:'Infanterie', cost:constructionCosts.troop, location:'Eigene Orbitalwerft', artwork:'infantry' },
+    { name:'Panzer', cost:constructionCosts.tank, location:'Eigene Orbitalwerft', artwork:'tank' },
+    { name:'Drohnenschwarm', cost:constructionCosts.swarm, location:'Eigene Orbitalwerft', artwork:'drone-swarm' }
   ];
   readonly buildingGuide: ConstructionGuideEntry[] = [
     { name:'Außenposten', cost:constructionCosts.outpost, location:'Eigener besiedelter Planet', artwork:'outpost' },
-    { name:'Werft', cost:constructionCosts.shipyard, location:'Eigener Außenposten', artwork:'shipyard' },
+    { name:'Orbitalwerft', cost:constructionCosts.shipyard, location:'Orbit eines eigenen Außenpostens', artwork:this.shipyardArt },
     { name:'Bunker', cost:constructionCosts.bunker, location:'Eigener Außenposten', artwork:'bunker' },
     ...productionKinds.map(kind => ({name:productionBuildings[kind].name,cost:productionBuildings[kind],
       location:'Heimatbasis oder eigener Außenposten',artwork:buildingArt[kind]})),
     { name:'Raumstation', cost:constructionCosts.station, location:'Freier Raumsektor mit eigenem Schiff, ohne Portal oder Zentralstation', artwork:'space-station' }
   ];
   setupSeed = 0;
+  setupRules: StartRules = {};
+  readonly extraStartResources = extraStartResources;
 
   readonly moves = computed(() => available(this.state()));
   readonly destinations = computed(() => {
@@ -318,7 +323,7 @@ export class CampaignApp implements OnDestroy {
     for (const move of this.moves()) {
       if (move.kind !== 'fly' || move.carry) continue;
       const unit = findUnit(state,move.unit)!;
-      const key = unit.at + ':' + (unit.kind === 'ship' ? 'warship' : unit.shuttle ? 'shuttle' : 'rocket');
+      const key = unit.at + ':' + (unit.kind === 'ship' ? 'warship' : 'rocket');
       const flights = groups.get(key) ?? new Map<number,Flight>();
       const previous = flights.get(move.to);
       if (!previous || (previous.viaWormhole && !move.viaWormhole) ||
@@ -336,14 +341,14 @@ export class CampaignApp implements OnDestroy {
   });
   readonly attackDestinations = computed(() => {
     const state = this.state();
-    return new Set(this.moves().flatMap(move => move.kind === 'fly' && hasHostileShips(state,move.to) ? [move.to] : []));
+    return new Set(this.moves().flatMap(move => move.kind === 'fly' && (hasHostileShips(state,move.to) || canRaidResearchShips(state,move.to)) ? [move.to] : []));
   });
-  readonly attackReinforcements = computed(() => {
+  readonly canBuyAttackMove = computed(() => {
     const state = this.state();
     const tile = this.tile();
-    if (!this.fieldPage() || this.fieldTab() !== 'orbit' || !this.activeHuman() || tile.kind === 'home' || !hasHostileShips(state,tile.id)) return [];
-    return unitsInFlightRange(state,tile).filter(unit =>
-      unit.kind === 'ship' && !unit.commissioning && movementAvailable(state,unit) === 0);
+    if (!this.fieldPage() || this.fieldTab() !== 'orbit' || !this.activeHuman() || tile.kind === 'home' ||
+        this.currentFleetMoves() || !hasHostileShips(state,tile.id)) return false;
+    return unitsInFlightRange(state,tile).some(unit => unit.kind === 'ship' && !unit.commissioning);
   });
   readonly warshipStatus = computed(() => {
     const state = this.state();
@@ -372,13 +377,12 @@ export class CampaignApp implements OnDestroy {
     const moves = this.canTrade() ? this.moves() : [];
     return (['energy','metal','culture'] as const).map(resource => ({
       resource, name:resourceNames[resource],
-      offers: (['buy','sell'] as const).map(kind => {
+      offers: (['sell','buy'] as const).map(kind => {
         const action = {kind,resource,quantity:1} as const;
         const money = marketMoneyChange(this.state(),action);
         return {
           action, label: this.actionName(action) + (kind === 'buy' ? ' für ' : ' und erhalten ') + Math.abs(money) + ' Geld',
           available: moves.some(move => move.kind === kind && move.resource === resource),
-          goods: kind === 'buy' ? 1 : -1,
           money
         };
       })
@@ -423,32 +427,34 @@ export class CampaignApp implements OnDestroy {
     const state = this.state();
     const tile = this.tile();
     if (!this.activeHuman()) return [];
-    const options: {name: string; reason: string; detail?: string; artwork?: string}[] = [];
+    const race = abilityRace(state);
+    const options: {name: string; reason: string; detail?: string; artwork?: string; flight?: boolean}[] = [];
     const moves = new Set(this.tileMoves().map(action => action.kind));
     const add = (kind: Action['kind'], name: string, reason?: string) => {
       if (reason && !moves.has(kind)) {
         const artwork = kind === 'rocket' ? 'research-ship' : kind === 'ship' ? 'cruiser' : kind === 'troop' ? troopArt.infantry :
-          kind === 'station' || kind === 'upgradeStation' ? 'space-station' : kind === 'shipyard' || kind === 'bunker' ? buildingArt[kind] : undefined;
-        options.push({name,reason,detail:buildingNotes[kind],artwork});
+          kind === 'station' || kind === 'upgradeStation' ? 'space-station'
+          : kind === 'shipyard' ? this.shipyardArt : kind === 'bunker' ? buildingArt.bunker : undefined;
+        options.push({name,reason,detail:buildingNotes[kind],artwork,flight:flightActions.has(kind)});
       }
     };
     const defender = groundOwner(state,tile);
     const owned = defender === state.current;
     const habitable = terraformRequirement(tile) > 0;
+    const settlement = habitable || tile.feature === 'dwarf';
     const home = tile.kind === 'home';
     const orbit = state.units.filter(unit => unit.at === tile.id);
     const ownFleet = state.units.filter(unit => unit.owner === state.current);
     if (this.fieldTab() === 'orbit' && (!home || !ownFleet.some(unit => unit.at === tile.id))) {
-      add('fly',hasHostileShips(state,tile.id) ? 'Orbit angreifen' : 'Sektor anfliegen',flightBlocker(state,tile));
+      add('fly',hasHostileShips(state,tile.id) ? 'Orbit angreifen' : canRaidResearchShips(state,tile.id) ? 'Forschungsschiffe vertreiben' : 'Sektor anfliegen',flightBlocker(state,tile));
     }
     if (!tile.revealed) return options;
     const rockets = orbit.filter(unit => unit.owner === state.current && unit.kind === 'rocket');
     const carriers = orbit.filter(unit => unit.owner === state.current && transportCapacity(unit) > 0);
     const loadedCarriers = carriers.filter(unit => unit.embarked?.length);
-    const transportMovesBlocker = (units: Unit[]) => units.every(unit => unit.commissioning)
-      ? 'Die Transporter sind ab der nächsten Runde einsatzbereit.'
-      : units.some(unit => movementAvailable(state,unit) > 0) ? undefined : 'Die Transporter haben keine Flottenzüge mehr.';
-    const colonizers = rockets.filter(unit => !unit.shuttle);
+    const transportReadiness = (units: Unit[]) => units.every(unit => unit.commissioning)
+      ? 'Die Transporter sind ab der nächsten Runde einsatzbereit.' : undefined;
+    const colonizers = rockets;
     const colonizerBlocker = !colonizers.length ? 'Du brauchst ein Forschungsschiff in diesem Sektor.'
       : colonizers.every(unit => unit.commissioning) ? 'Die Forschungsschiffe sind ab der nächsten Runde einsatzbereit.' : undefined;
     const blocked = hasHostileShips(state,tile.id);
@@ -459,68 +465,82 @@ export class CampaignApp implements OnDestroy {
       ? 'Lande zuerst mit einem Forschungsschiff, um den Planeten zu besiedeln.' : 'Erobere den Planeten zuerst.';
     const energy = this.current().balance.energy;
     const missingEnergy = (required: number) => energy < required ? 'Fehlt · ' + (required - energy) + ' Energie' : undefined;
-    const rocketMoves = this.currentRocketMoves() ? undefined : 'Das gemeinsame Flottenkonto ist aufgebraucht.';
+    const fleetMoves = this.currentFleetMoves() ? undefined : 'Das gemeinsame Flottenkonto ist aufgebraucht.';
     if (this.planetView()) {
       const noSpace = this.buildSite() < 0 ? this.fullSurfaceReason() : undefined;
       const needsOutpost = ownership ?? blockade ?? (tile.outpost ? noSpace : 'Baue zuerst einen Außenposten.');
-      if (habitable && !tile.shipyard) add('shipyard','Werft bauen',needsOutpost);
       if (habitable && !tile.bunker) add('bunker','Bunker bauen',needsOutpost);
       return options;
     }
     if (this.fieldTab() === 'units') {
       if (owned && (home || habitable)) {
-        const physicalYard = home || !!tile.shipyard;
+        const physicalYard = !!tile.shipyard;
         const fieldYard = tile.tech.includes('yard');
         const canBuildRocket = physicalYard || fieldYard;
-        const yardReason = blockade ?? (canBuildRocket ? undefined : 'Baue zuerst eine Werft oder installiere eine Feldwerft.');
-        const rocketCount = ownFleet.filter(unit => unit.kind === 'rocket').length;
-        add('rocket','Forschungsschiff bauen',yardReason ?? (rocketCount >= rocketLimit ? 'Dein gemeinsames Limit für Forschungsschiffe und Shuttles ist erreicht.' : undefined));
-        add('ship','Kampfschiff bauen',blockade ?? (!physicalYard ? 'Baue zuerst eine Werft.'
-          : ownFleet.filter(unit => unit.kind === 'ship' && !unit.leased).length >= 3 ? 'Dein Limit von drei eigenen Kampfschiffen ist erreicht.' : undefined));
-        add('troop','Bodentruppen rekrutieren',yardReason ?? (troopCount(tile) >= 3 ? 'Die Garnison ist voll.' : undefined));
+        const yardReason = blockade ?? (canBuildRocket ? undefined : 'Baue zuerst eine Orbitalwerft.');
+        add('rocket','Forschungsschiff bauen',yardReason ?? (shipCount(ownFleet,'rocket') >= rocketLimit ? 'Das Limit für Forschungsschiffe ist erreicht.' : undefined));
+        if (yardReason) {
+          add('ship','Kampfschiff bauen',yardReason);
+          add('troop','Bodentruppen rekrutieren',yardReason);
+        } else {
+          const troops = playerTroops(state,state.current);
+          for (const kind of troopKinds) {
+            if (troops[kind] >= troopLimits[kind]) options.push({
+              name:troopNames[kind] + ' rekrutieren',reason:'Limit erreicht · ' + troopLimits[kind],artwork:troopArt[kind]
+            });
+          }
+          for (const kind of warshipKinds) {
+            if (shipCount(ownFleet,kind) >= warshipLimits[kind]) options.push({
+              name:warshipClasses[kind].name + ' bauen',reason:'Limit erreicht · ' + warshipLimits[kind],artwork:kind
+            });
+          }
+        }
       }
-      if (owned && loadedCarriers.length) add('unload','Bodeneinheit absetzen',blockade ?? transportMovesBlocker(loadedCarriers));
+      if (owned && loadedCarriers.length) add('unload','Bodeneinheit absetzen',blockade ?? transportReadiness(loadedCarriers));
       if (owned && troopCount(tile) > 0) {
         const withSpace = carriers.filter(unit => (unit.embarked?.length ?? 0) < transportCapacity(unit));
-        add('load','Bodentrupp einladen',blockade ?? (!carriers.length ? 'Du brauchst ein eigenes Kampfschiff oder Shuttle in diesem Sektor.'
-          : !withSpace.length ? 'Alle Transportplätze in diesem Sektor sind belegt.' : transportMovesBlocker(withSpace)));
+        add('load','Bodentrupp einladen',blockade ?? (!carriers.length ? 'Du brauchst ein eigenes Kampfschiff in diesem Sektor.'
+          : !withSpace.length ? 'Alle Transportplätze in diesem Sektor sind belegt.' : transportReadiness(withSpace)));
       }
       return options;
     }
 
-    if (habitable && tile.owner === null) {
-      if (this.current().race !== 'lights') add('land',tile.kind === 'gas' ? 'Gasstation errichten' : 'Landen und besiedeln',
-          blockade ?? colonizerBlocker ?? rocketMoves ?? missingEnergy(movementCost({kind:'land',unit:colonizers[0].id},this.current().race)));
-    } else if (!owned && (tile.feature === 'nexus' || (habitable && (this.current().race !== 'lights' || tile.spaceHabitat)))) {
+    if (habitable && !tile.shipyard && !tile.tech.includes('yard')) {
+      add('shipyard','Orbitalwerft bauen',ownership ?? blockade ?? (tile.outpost ? undefined : 'Baue zuerst einen Außenposten.'));
+    }
+
+    if (settlement && tile.owner === null) {
+      if (race !== 'lights') add('land',tile.feature === 'dwarf' ? 'Zwergplanet besiedeln' : tile.kind === 'gas' ? 'Gasstation errichten' : 'Landen und besiedeln',
+          blockade ?? colonizerBlocker ?? fleetMoves ?? missingEnergy(movementCost({kind:'land',unit:colonizers[0].id},race)));
+    } else if (!owned && (tile.feature === 'nexus' || (settlement && (race !== 'lights' || tile.spaceHabitat)))) {
       add('invade',tile.feature === 'nexus' ? 'Zentralstation einnehmen' : 'Bodenangriff starten',
-        truce ?? blockade ?? (!loadedCarriers.length ? 'Bringe ein Kampfschiff oder Shuttle mit Bodentrupps in den Orbit.'
-        : transportMovesBlocker(loadedCarriers) ?? missingEnergy(2)));
+        truce ?? blockade ?? (!loadedCarriers.length ? 'Bringe ein Kampfschiff mit Bodentrupps in den Orbit.'
+        : transportReadiness(loadedCarriers) ?? fleetMoves ?? missingEnergy(2)));
     }
 
     if (orbitalHarvestYield(state,tile)) {
       add('harvest',this.actionName({kind:'harvest',tile:tile.id}),
         blockade ?? (tile.suppressed ? 'Die Produktion ist lahmgelegt.'
           : this.current().harvested.includes(tile.id) ? 'Du hast hier in dieser Runde bereits gefördert.'
-          : !rockets.some(unit => canHarvestFrom(unit,tile))
-            ? tile.kind === 'gas' || tile.feature === 'dwarf'
-              ? 'Fliege zuerst mit einem Forschungsschiff oder Shuttle in den Orbit.'
-              : 'Fliege zuerst mit einem Forschungsschiff in den Orbit.'
+          : !rockets.some(canHarvestFrom)
+            ? 'Fliege zuerst mit einem Forschungsschiff in den Orbit.'
             : undefined));
     } else if (tile.kind === 'asteroid') {
-      add('mine','Asteroiden abbauen',blockade ?? (rockets.length ? rocketMoves : 'Fliege zuerst mit einem Forschungsschiff in das Asteroidenfeld.'));
-    } else if (tile.kind === 'void' && tile.wormholeTo === undefined && tile.stationOwner === undefined && tile.feature !== 'nexus') {
+      add('mine','Asteroiden abbauen',blockade ?? (rockets.length ? fleetMoves : 'Fliege zuerst mit einem Forschungsschiff in das Asteroidenfeld.'));
+    } else if (tile.kind === 'void' && tile.owner === null && tile.wormholeTo === undefined && tile.stationOwner === undefined && tile.feature !== 'nexus') {
       add('station','Raumstation bauen',blockade ?? (!orbit.some(unit => unit.owner === state.current)
         ? 'Fliege zuerst mit einem eigenen Schiff in den Sektor.' : undefined));
       if (canFoundHabitat(tile)) {
-        add('habitat','Raumhabitat gründen',blockade ?? colonizerBlocker ?? rocketMoves);
+        add('habitat','Raumhabitat gründen',blockade ?? colonizerBlocker ?? fleetMoves);
       }
     }
     const warships = orbit.filter(unit => unit.owner === state.current && unit.kind === 'ship');
-    if (habitable && tile.owner !== null && !owned && warships.length) {
+    if (settlement && tile.owner !== null && !owned && warships.length) {
       add('bombard','Bombardieren',truce ?? blockade ?? (!warships.some(unit => movementAvailable(state,unit) > 0) ? 'Die Kampfschiffe hier haben keine Flottenzüge mehr.'
         : missingEnergy(1)));
       const destroyers = warships.filter(unit => unit.shipClass === 'destroyer');
-      if (!tile.spaceHabitat && destroyers.length && !this.tileMoves().some(action => action.kind === 'bombard' && action.target === 'destroy')) {
+      if (habitable && state.players.length === 3 && !tile.spaceHabitat && destroyers.length &&
+          !this.tileMoves().some(action => action.kind === 'bombard' && action.target === 'destroy')) {
         const reason = truce ?? blockade ?? (!tile.suppressed ? 'Lege zuerst die Produktion lahm.'
           : !tile.bombardmentDamage ? 'Verursache zuerst einen Bodenschaden durch Bombardement.'
           : !destroyers.some(unit => movementAvailable(state,unit) > 0) ? 'Der Zerstörer braucht einen freien Flottenzug.'
@@ -531,6 +551,11 @@ export class CampaignApp implements OnDestroy {
 
     return options;
   });
+  readonly tileActionGroups = computed(() => [false,true].map(flight => ({
+    flight,
+    actions: this.shownTileMoves().filter(action => flightActions.has(action.kind) === flight),
+    unavailable: this.unavailableTileMoves().filter(option => Boolean(option.flight) === flight)
+  })).filter(group => group.actions.length || group.unavailable.length));
   readonly empire = computed(() => {
     const state = this.state();
     const title = state.imperator;
@@ -539,6 +564,7 @@ export class CampaignApp implements OnDestroy {
       name: state.players[title.player].name,
       color: colors[title.player],
       rounds: Math.max(0, title.since + reignRounds - state.round + 1),
+      startingTitle: title.startingTitle,
       holdsCenter: state.nexusOwner === title.player,
       ...imperialControl(state,title.player)
     };
@@ -574,19 +600,20 @@ export class CampaignApp implements OnDestroy {
       const sector = groups[tile];
       let group = sector.get(owner);
       if (!group) {
-        group = { owner, rockets: 0, shuttles: 0, ships: 0, ground: 0, cargo: 0, shipClasses:{}, troopCargo:{} };
+        group = { owner, rockets: 0, ships: 0, ground: 0, cargo: 0, mercenaries:[], shipClasses:{}, troopCargo:{} };
         sector.set(owner, group);
       }
       return group;
     }
     for (const unit of state.units) {
       const field = forces(unit.at, unit.owner);
-      if (unit.shuttle) field.shuttles++;
-      else if (unit.kind === 'rocket') field.rockets++;
+
+      if (unit.kind === 'rocket') field.rockets++;
       else {
         field.ships++;
         const kind = unit.shipClass ?? 'cruiser';
         field.shipClasses[kind] = (field.shipClasses[kind] ?? 0) + 1;
+        if (unit.mercenaryTurns !== undefined) field.mercenaries.push(unit.mercenaryTurns);
       }
       field.cargo += unit.embarked?.length ?? 0;
       for (const kind of unit.embarked ?? []) field.troopCargo[kind] = (field.troopCargo[kind] ?? 0) + 1;
@@ -606,7 +633,6 @@ export class CampaignApp implements OnDestroy {
           owner: present.length === 1 ? present[0].owner : null });
       }
       add('rocket', 'Forschungsschiff', 'Forschungsschiffe', crew => crew.rockets);
-      add('shuttle', 'Shuttle', 'Shuttles', crew => crew.shuttles);
       add('warship', 'Kampfschiff', 'Kampfschiffe', crew => crew.ships);
       add('troop', 'Bodentrupp', 'Bodentrupps', crew => crew.ground + crew.cargo);
       return { crews, markers };
@@ -638,21 +664,18 @@ export class CampaignApp implements OnDestroy {
   readonly portalOptionByTile = computed(() => new Map(this.portalOptions().map(option => [option.tile.id,option])));
   readonly selectingPortal = computed(() => this.activeHuman() && !this.combat() && !!this.state().portalTransit);
 
-  simGames = 30;
-  simPlayers: PlayerCount = 2;
-  simMode: 'roundRobin' | 'quick' = 'roundRobin';
-  simPasses = 1;
-  readonly roundRobinGames = roundRobinGames;
-  readonly racePairings = racePairings;
-  simRounds = 40;
-  simSeed = 30973;
-  simMixed = true;
-  readonly simulation = signal<Simulation | null>(null);
-  readonly simTarget = signal(0);
+  simDraft: SimulationConfig = {
+    games:100,players:2,rounds:40,seed:30973,pilots:['random','random','random'],rules:{},compareAbilities:true
+  };
+  readonly simGameCounts = [100,500,1000,2000];
+  readonly simRoundLimits = [10,25,40,60,100];
+  readonly simStrategies = Object.keys(strategyNames) as (keyof typeof strategyNames)[];
+  readonly abilitySampleLimit = abilitySampleLimit;
+  readonly simulation = signal<SimulationReport | null>(null);
+  readonly simConfig = signal<SimulationConfig | null>(null);
   readonly running = signal(false);
-  readonly simConfig = signal({ seed:0, rounds:0, roundRobin:true });
-  private simTimer?: ReturnType<typeof setTimeout>;
-  private simulationToken = 0;
+  readonly simError = signal('');
+  private simWorker?: Worker;
 
   constructor() {
     this.openSetup();
@@ -699,7 +722,10 @@ export class CampaignApp implements OnDestroy {
     });
   }
 
-  ngOnDestroy() { this.stopSimulation(); }
+  ngOnDestroy() {
+    this.stopSimulation();
+    clearTimeout(this.cardExchangeTimer);
+  }
 
   private load(): CampaignState {
     for (const key of saveKeys) {
@@ -710,7 +736,7 @@ export class CampaignApp implements OnDestroy {
           this.hasSavedCampaign.set(true);
           if ((saved.mapVersion ?? 0) < 3 && saved.round === 1 && saved.turn === 0 && !saved.offer &&
               saved.log.length === 1 && saved.log[0] === 'Die Expedition beginnt.') {
-            return newCampaign(saved.players.map(({ name, pilot, race }) => ({ name, pilot, race })),saved.seed);
+            return newCampaign(saved.players.map(({ name, pilot, race }) => ({ name, pilot, race })),saved.seed,saved.startRules);
           }
           const restored = restoreCampaign(saved);
           const roster = restored.players.map(player => player.race);
@@ -780,6 +806,9 @@ export class CampaignApp implements OnDestroy {
     const index = raceIds.indexOf(race);
     return (index % 4) * 100 / 3 + '% ' + Math.floor(index / 4) * 100 + '%';
   }
+  racePortraitImage(race: Race) {
+    return race === 'syntronen' || race === 'mycelia' ? 'url(assets/race-' + race + '.jpg)' : null;
+  }
   selectRace(race: Race) {
     this.raceOptions.update(choices => choices.map((current,index) => index === this.setupRaceSeat() ? race : current));
   }
@@ -830,7 +859,8 @@ export class CampaignApp implements OnDestroy {
       case 'rocket': return 'research-ship';
       case 'ship': return action.shipClass ?? 'cruiser';
       case 'troop': return troopArt[action.troop ?? 'infantry'];
-      case 'outpost': case 'shipyard': case 'bunker': return buildingArt[action.kind];
+      case 'outpost': case 'bunker': return buildingArt[action.kind];
+      case 'shipyard': return this.shipyardArt;
       case 'station': case 'upgradeStation': return 'space-station';
       case 'buildProduction': return buildingArt[action.building];
     }
@@ -849,18 +879,17 @@ export class CampaignApp implements OnDestroy {
         const output = outpostIncome(tile);
         return output ? [{resource:output.resource,amount:output.amount + output.terraformBonus}] : [];
       }
-      case 'shipyard': case 'bunker': return [];
+      case 'bunker': return [];
       default: return [{resource:productionBuildings[building].resource,amount:productionYield(tile,building)}];
     }
   }
   private surfaceDetail(building: SurfaceBuilding) {
-    if (building === 'headquarters') return 'Grundversorgung pro Runde';
-    if (building === 'shipyard') return 'Schiffbau und Rekrutierung';
+    if (building === 'headquarters') return 'Grundversorgung';
     if (building === 'bunker') return 'Fängt beim Bodenangriff den ersten Treffer ab';
-    return this.blockaded() || this.tile().suppressed ? 'Ertrag blockiert' : 'Pro Runde';
+    if (this.blockaded() || this.tile().suppressed) return 'Ertrag blockiert';
   }
   cost(action: Action) { return price(this.state(),action,this.planetView() ? this.buildSite() : undefined); }
-  movementCost(action: Action) { return movementCost(action,this.current().race); }
+  movementCost(action: Action) { return movementCost(action,abilityRace(this.state())); }
   missingResources(cost: ReturnType<typeof price>) {
     if (!cost) return '';
     const balance = this.current().balance;
@@ -991,36 +1020,34 @@ export class CampaignApp implements OnDestroy {
   }
 
   take(action: Action) {
-    const trade = action.kind === 'buy' || action.kind === 'sell';
+    const trade = action.kind === 'buy' || action.kind === 'sell' || action.kind === 'biosphere';
     if (trade && !this.canTrade()) return false;
     const previous = this.state().current;
     const site = this.planetView() && action.kind !== 'outpost' ? this.buildSite() : undefined;
     if (!this.change(state => beginAction(state,action,site))) return false;
     this.replacement.set(undefined);
-    if (!trade) this.closeActions();
+    if (!trade && !(this.actionPanel() === 'tile' && actionsKeepingSectorOpen.has(action.kind))) this.closeActions();
     this.focusHuman(previous);
     return true;
   }
 
   private focusHuman(previous: number) {
     const state = this.state();
-    if (previous !== state.current && this.current().pilot === 'human') {
+    if (previous !== state.current && this.current().pilot === 'human' && this.actionPanel() !== 'tile') {
       this.selected.set(this.suggestedTile(state));
     }
   }
 
-  useDrive(rocket: Unit) {
-    if (this.canPlayHand()) this.change(state => playReserve(state,rocket.id));
-  }
-
-  useMarketCredit() {
-    if (this.canPlayHand()) this.change(playMarketCredit);
+  private showCardExchange() {
+    clearTimeout(this.cardExchangeTimer);
+    this.cardExchangeNotice.set(this.state().lastCardExchange ?? '');
+    this.cardExchangeTimer = setTimeout(() => this.cardExchangeNotice.set(''),4000);
   }
 
   redeemCard(index: number) {
     if (!this.canPlayHand() && !(this.activeHuman() && this.state().discarding)) return;
     const previous = this.state().current;
-    this.change(state => exchangeCard(state,index));
+    if (this.change(state => exchangeCard(state,index))) this.showCardExchange();
     this.focusHuman(previous);
   }
 
@@ -1029,23 +1056,15 @@ export class CampaignApp implements OnDestroy {
   }
 
   chooseCivicFleetMove() {
-    if (this.fleetMoveBlocker()) return;
-    const fleet = this.civicFleet();
-    if (fleet.length === 1) this.buyCivicFleetMove(fleet[0]);
-    else this.fleetMovePicker.update(open => !open);
+    if (!this.fleetMoveBlocker()) this.change(buyFleetMove);
   }
 
-  buyCivicFleetMove(unit: Unit) {
-    if (!this.fleetMoveBlocker() && this.change(state => buyFleetMove(state,unit.id))) this.fleetMovePicker.set(false);
-  }
-
-  buyAttackMove(unit: Unit) {
-    if (this.attackReinforcements().includes(unit)) this.change(state => buyFleetMove(state,unit.id));
+  buyAttackMove() {
+    if (this.canBuyAttackMove()) this.change(buyFleetMove);
   }
 
   openCivics(seat: number) {
     this.civicSeat.set(seat);
-    this.fleetMovePicker.set(false);
     this.open('civics');
   }
 
@@ -1065,7 +1084,6 @@ export class CampaignApp implements OnDestroy {
 
   rewardTargetLabel(action: RewardCardAction) {
     const state = this.state();
-    if (action.kind === 'reserve') return this.vesselName(findUnit(state,action.unit)!);
     if (action.kind === 'tech' || action.kind === 'invade') {
       const tile = state.tiles[actionTile(state,action)!];
       const target = this.tileName(tile) + ' (' + tile.q + ', ' + tile.r + ')';
@@ -1077,9 +1095,10 @@ export class CampaignApp implements OnDestroy {
   applyRewardAction(index: number, action: RewardCardAction) {
     if (!this.activeHuman() || this.combat()) return;
     const previous = this.state().current;
-    if (this.change(state => useRewardCard(state,index,action))) {
+    if (this.change(state => state.discarding ? useHandLimitCard(state,index,action) : useRewardCard(state,index,action))) {
       this.replacement.set(undefined);
       this.rewardTarget.set(null);
+      if (action.kind === 'exchange') this.showCardExchange();
       this.focusHuman(previous);
     }
   }
@@ -1114,11 +1133,6 @@ export class CampaignApp implements OnDestroy {
     if (this.canPlayHand() && this.technologyChoice() === action.card) this.take(action);
   }
 
-  openFleet(seat: number) {
-    this.fleetSeat.set(seat);
-    this.open('fleet');
-  }
-
   close() {
     this.dialogOpen.set(false);
     this.modal().nativeElement.close();
@@ -1131,6 +1145,8 @@ export class CampaignApp implements OnDestroy {
     this.setupThirdPilot.set('inactive');
     this.raceOptions.set(initialSeats.map((seat,index) => current[index]?.race ?? seat.race!));
     this.setupSeed = Math.floor(Math.random() * 2 ** 32);
+    this.setupRules = {...this.state().startRules};
+    if (this.setupRules.imperatorSeat === 2) this.setupRules.imperatorSeat = undefined;
     current.slice(0,2).forEach((player,index) => {
       this.setupPilots[index] = player.pilot;
     });
@@ -1143,7 +1159,7 @@ export class CampaignApp implements OnDestroy {
     if (third !== 'inactive') pilots.push(third);
     const choices = this.raceOptions().slice(0,pilots.length);
     const roster = choices.map((race,i) => ({race, pilot:pilots[i], name:raceSeatName(choices,i)!}));
-    const next = newCampaign(roster,Number(this.setupSeed) >>> 0);
+    const next = newCampaign(roster,Number(this.setupSeed) >>> 0,this.setupRules);
     this.state.set(next);
     this.hasSavedCampaign.set(true);
     this.zoomLevel.set(0);
@@ -1161,7 +1177,10 @@ export class CampaignApp implements OnDestroy {
   changeSetupPilot(index: number, pilot: Pilot | 'inactive') {
     if (index === 2) {
       this.setupThirdPilot.set(pilot);
-      if (pilot === 'inactive' && this.setupRaceSeat() === 2) this.setupRaceSeat.set(0);
+      if (pilot === 'inactive') {
+        if (this.setupRaceSeat() === 2) this.setupRaceSeat.set(0);
+        if (this.setupRules.imperatorSeat === 2) this.setupRules.imperatorSeat = undefined;
+      }
     } else if (pilot !== 'inactive') {
       this.setupPilots[index] = pilot;
     }
@@ -1169,43 +1188,58 @@ export class CampaignApp implements OnDestroy {
 
   startSimulation() {
     this.stopSimulation();
-    const token = ++this.simulationToken;
-    const roundRobin = this.simMode === 'roundRobin';
-    const games = roundRobin ? this.simPasses * roundRobinGames : this.simGames;
-    const rounds = this.simRounds;
-    const seed = Number(this.simSeed) >>> 0;
-    const mixed = this.simMixed;
-    const result = simulationStats(roundRobin ? 2 : this.simPlayers);
-    this.simTarget.set(games);
-    this.simulation.set(structuredClone(result));
-    this.simConfig.set({seed,rounds,roundRobin});
+    const config = structuredClone(this.simDraft);
+    config.seed = Number(config.seed) >>> 0;
+    config.pilots = config.pilots.slice(0,config.players);
+    if (config.rules.imperatorSeat === 2 && config.players === 2) delete config.rules.imperatorSeat;
+    this.simConfig.set(config);
+    this.simulation.set(null);
+    this.simError.set('');
+    let worker: Worker;
+    try {
+      worker = new Worker(new URL('./simulation.worker',import.meta.url),{type:'module'});
+    } catch {
+      this.simError.set('Die Simulation konnte in diesem Browser nicht gestartet werden.');
+      return;
+    }
+    this.simWorker = worker;
     this.running.set(true);
-    const batch = () => {
-      if (token !== this.simulationToken) return;
-      const stopAt = Math.min(games,result.finished + 2);
-      while (result.finished < stopAt) {
-        if (roundRobin) simulateRoundRobinGame(result,seed,rounds,mixed);
-        else simulateOne(result,(seed + Math.imul(result.finished, 19703)) >>> 0,rounds,mixed);
-      }
-      this.simulation.set(structuredClone(result));
-      if (result.finished === games) this.running.set(false);
-      else this.simTimer = setTimeout(batch,0);
+    worker.onmessage = ({ data }: MessageEvent<SimulationReport>) => {
+      if (this.simWorker !== worker) return;
+      this.simulation.set(data);
+      if (data.done) this.stopSimulation();
     };
-    this.simTimer = setTimeout(batch,0);
+    worker.onerror = () => {
+      if (this.simWorker !== worker) return;
+      this.stopSimulation();
+      this.simError.set('Die Simulation wurde durch einen Fehler unterbrochen.');
+    };
+    worker.postMessage(config);
   }
 
   stopSimulation() {
-    this.simulationToken++;
-    clearTimeout(this.simTimer);
+    this.simWorker?.terminate();
+    this.simWorker = undefined;
     this.running.set(false);
   }
 
   raceRows(result: Simulation) {
-    return (Object.entries(result.races) as [Race,Statistic][]).sort((a,b) => b[1].games - a[1].games);
+    return (Object.entries(result.races) as [Race,Statistic][]).sort((a,b) => b[1].wins / b[1].games - a[1].wins / a[1].games);
   }
   rate(statistic: Statistic) {
-    return statistic.games ? Math.round(100 * statistic.wins / statistic.games) + ' %' : '–';
+    return statistic.games ? (100 * statistic.wins / statistic.games).toLocaleString('de-AT',{maximumFractionDigits:1}) + ' %' : '–';
   }
-  strategyRows(result: Simulation) { return Object.entries(result.strategies) as [keyof typeof strategyNames, Statistic][]; }
+  strategyRows(result: Simulation) {
+    return this.simStrategies.map(strategy => ({ strategy,...result.strategies[strategy] }))
+      .filter(row => row.games > 0).sort((a,b) => b.wins - a.wins || b.wins / b.games - a.wins / a.games);
+  }
+  readonly abilityRows = computed(() => (this.simulation()?.abilities ?? [])
+    .filter(row => row.games > 0).sort((a,b) => this.abilityImpact(b) - this.abilityImpact(a)));
+  abilityImpact(row: AbilityResult) {
+    return 100 * (row.withAbility - row.withoutAbility) / row.games;
+  }
+  impactLabel(row: AbilityResult) {
+    return this.abilityImpact(row).toLocaleString('de-AT',{maximumFractionDigits:1,signDisplay:'exceptZero'}) + ' Pp.';
+  }
   unitKind(unitId: number) { return findUnit(this.state(),unitId)?.kind; }
 }
