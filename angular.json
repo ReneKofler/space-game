@@ -15,7 +15,10 @@
             "index": "src/index.html",
             "browser": "src/main.ts",
             "tsConfig": "tsconfig.json",
-            "assets": [{ "glob": "**/*", "input": "assets", "output": "assets" }],
+            "assets": [
+              { "glob": "**/*", "input": "assets", "output": "assets" },
+              { "glob": "Orbita-Spielregeln.pdf", "input": "output/pdf", "output": "docs" }
+            ],
             "styles": ["style.css"]
           },
           "configurations": {

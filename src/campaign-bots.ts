@@ -3,9 +3,9 @@ import type { Card } from './campaign-data.ts';
 import { raceIds } from './races.ts';
 import type { Race } from './races.ts';
 import {
-  actionTile, available, battleStrength, beginAction, buyFleetMove, canAttack, canFoundHabitat, canHarvestFrom, chooseCard, civicLawLevel, civicLaws, distance, exchangeCard, findUnit, fleetMoveCulture, handLimit,
+  actionTile, available, battleStrength, beginAction, buyFleetMove, canAttack, canFoundHabitat, canHarvestFrom, chooseCard, choosePortalExit, civicLawLevel, civicLaws, distance, exchangeCard, findUnit, fleetMoveCulture, handLimit,
   coronationWorlds, finishPlayerRound, isBlockaded, isColony, marketMoneyChange, newCampaign, orbitalHarvestYield, playMarketCredit, playReserve,
-  productionBuildings, productionYield, random, rocketMovesRemaining, terraformRequirement, transportCapacity, troopAdvantage, troopCount, troopKinds
+  portalExits, productionBuildings, productionYield, random, rocketMovesRemaining, terraformRequirement, transportCapacity, troopAdvantage, troopCount, troopKinds
 } from './campaign.ts';
 import type { Action, CampaignState, PlayerCount, Seat, Strategy, Tile, Unit } from './campaign.ts';
 
@@ -119,6 +119,8 @@ function botScore(state: CampaignState, action: Action, strategy: Strategy, own:
     }
     case 'decree': return (civicLaws[action.law].resource === 'culture' ? 23 : 15) - 4 * civicLawLevel(player,action.law);
     case 'research': return balance.culture >= 5 && player.hand.length < handLimit ? 15 : -9;
+    case 'fleetAcademy': return fighters.length ? 34 - interest : 12;
+    case 'academyAssault': return tile!.feature === 'nexus' ? 61 : 39 + priority(tile!) - interest;
     case 'bombard': {
       if (action.target === 'destroy') return tile!.owner === crown || strategy === 'aggressive' ? 30 + priority(tile!) : 12;
       if (action.target === 'surface') return tile!.owner === crown || strategy === 'aggressive' ? 21 : 8;
@@ -253,6 +255,12 @@ const cardValues: Record<Card, number> = {
 
 export function botTurn(state: CampaignState, strategy: Strategy) {
   if (state.winner !== null) return;
+  if (state.portalTransit) {
+    const exits = portalExits(state).filter(exit => !exit.blocked);
+    const exit = exits.find(option => !option.hostile) ?? exits[0];
+    if (exit) choosePortalExit(state,exit.tile.id);
+    return;
+  }
   if (state.discarding) {
     const hand = state.players[state.current].hand;
     const worst = hand.reduce((index,card,i) => cardValues[card] < cardValues[hand[index]] ? i : index,0);

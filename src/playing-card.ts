@@ -10,6 +10,11 @@ const artwork: Record<CardId, number> = {
   reserve: 8, pact: 9, evacuate: 10, refinery: 11, yard: 12, bastion: 13
 };
 
+export function cardArtworkPosition(id: CardId) {
+  const index = artwork[id];
+  return `${index % 4 * (100 / 3)}% ${Math.floor(index / 4) * (100 / 3)}%`;
+}
+
 const maneuverIcons: Record<Card, string> = {
   reserve: 'energy', pact: 'orbit', evacuate: 'flag', refinery: 'fuel', yard: 'plus', bastion: 'target'
 };
@@ -27,7 +32,7 @@ const maneuverIcons: Record<Card, string> = {
           @if (exchangeMode() !== 'symbol') {
             <button type="button" class="exchange-corner" [disabled]="exchangeMode() === 'disabled'"
               [attr.aria-label]="card.name + ' gegen 1 ' + resourceNames[card.exchange] + ' tauschen'"
-              [title]="'Tauschen · +1 ' + resourceNames[card.exchange]" (click)="redeem.emit()">
+              [title]="'Tauschen · +1 ' + resourceNames[card.exchange]" (click)="$event.stopPropagation(); redeem.emit()">
               <orbita-icon [name]="card.exchange" />
             </button>
           } @else { <orbita-icon [name]="card.exchange" /> }
@@ -85,8 +90,5 @@ export class PlayingCard {
     };
   });
 
-  protected readonly position = computed(() => {
-    const index = artwork[this.id()];
-    return `${index % 4 * (100 / 3)}% ${Math.floor(index / 4) * (100 / 3)}%`;
-  });
+  protected readonly position = computed(() => cardArtworkPosition(this.id()));
 }

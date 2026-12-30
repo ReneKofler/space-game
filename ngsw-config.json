@@ -8,6 +8,14 @@
       "resources": {
         "files": ["/index.html", "/*.js", "/*.css", "/assets/**", "/media/**"]
       }
+    },
+    {
+      "name": "spielregeln-pdf",
+      "installMode": "lazy",
+      "updateMode": "lazy",
+      "resources": {
+        "files": ["/docs/Orbita-Spielregeln.pdf"]
+      }
     }
   ]
 }

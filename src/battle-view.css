@@ -23,6 +23,8 @@
 .rolling .defender-die { animation-delay: -.13s; }
 .pair-outcome { padding-inline: 5px; text-align: center; color: #b6c8e4; font-size: 12px; }
 .pair-outcome.hit { color: #ffda92; }
+.pair-units { display: block; color: #b6c8e4; overflow-wrap: anywhere; }
+.pair-units .counter { color: #ffda92; font-weight: 700; }
 .battle-outcome { min-height: 34px; display: grid; gap: 2px; font-size: 13px; }
 .battle-outcome b { color: #ffda92; }
 .battle-continue { justify-self: center; width: min(100%,240px); height: 34px; }

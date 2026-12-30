@@ -17,6 +17,13 @@
         @else if (pair.attack === pair.defense) { Gleichstand }
         @else if (pair.attack > pair.defense) { Treffer gegen Verteidigung }
         @else { Treffer gegen Angriff }
+        @if (!rolling() && (pair.attacker || pair.defender)) {
+          <small class="pair-units">
+            @if (pair.attacker) { <span [class.counter]="pair.attacker.counter">{{ unitLabel(pair.attacker) }}</span> }
+            @if (pair.attacker && pair.defender) { <span aria-hidden="true"> · </span> }
+            @if (pair.defender) { <span [class.counter]="pair.defender.counter">{{ unitLabel(pair.defender) }}</span> }
+          </small>
+        }
       </span>
       <ng-container [ngTemplateOutlet]="die" [ngTemplateOutletContext]="{value:pair.defense,row:i,side:1}" />
     </div>
@@ -42,8 +49,8 @@
     @if (result.attackBonus || result.defenseBonus) {
       <small>Bonus auf den höchsten Wurf (max. 6) · Angriff +{{ result.attackBonus }} · Verteidigung +{{ result.defenseBonus }}</small>
     }
-    @if (result.shipBonuses) {
-      <small>Würfelwerte enthalten Boni für Schiffsklassen oder Kreuzer an der Sternenbasis.</small>
+    @if (result.shipBonuses && !result.attackUnits) {
+      <small>Die Würfelwerte enthalten Boni für Schiffsklassen oder Kreuzer an der Sternenbasis.</small>
     }
     @if (result.debrisPenalty) {
       <small>Asteroidentrümmer · −1 auf jeden Angriffswürfel (mind. 1)</small>
