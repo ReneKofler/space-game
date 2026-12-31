@@ -1460,7 +1460,7 @@
               <tr><th scope="row">Gesteinsplanet</th><td>Kann besiedelt werden. Ein Außenposten liefert Metall, die Metallraffinerie erhält einen Standortbonus.</td><td>2</td><td>3</td></tr>
               <tr><th scope="row">Gasplanet</th><td>Forschungsschiffe fördern 3 Energie aus dem Orbit, solange es dort weder einen Außenposten noch eine fertige Kolonie gibt. Ein Außenposten liefert Energie, das Kernkraftwerk erhält einen Standortbonus.</td><td>1</td><td>3</td></tr>
               <tr><th scope="row">Asteroidenfeld</th><td>Der Abbau bringt einmalig 3 Metall. Zurückbleibende Trümmer senken die Stärke jeder angreifenden Einheit um 1, bis mindestens 1.</td><td>2</td><td>3</td></tr>
-              <tr><th scope="row">Portal</th><td>Beim Anflug erscheint die Auswahl der anderen Portale. Im Duell springt das Schiff automatisch zum einzigen Ausgang. Nur der benutzte Ausgang wird aufgedeckt.</td><td>2</td><td>3</td></tr>
+              <tr><th scope="row">Portal</th><td>Beim Anflug erscheinen die möglichen Ausgänge. Im Duell ist der einzige Ausgang vorgegeben. Ein feindlicher Orbit muss vor dem Weiterflug gesichert werden.</td><td>2</td><td>3</td></tr>
               <tr><th scope="row">Pulsar</th><td>Der erste Besuch bringt 2 Energie.</td><td>6</td><td>7</td></tr>
               <tr><th scope="row">Nebel</th><td>Der erste Besuch bringt 2 Geld. Im Orbitkampf erhält die stärkste verteidigende Einheit +1 Stärke.</td><td>6</td><td>7</td></tr>
               <tr><th scope="row">Entdeckung</th><td>Beim ersten Besuch birgst du 2 Energie, 2 Metall, 2 Kultur, ein Forschungsschiff oder einen Jäger. Danach bleiben Ruinen zurück.</td><td>6</td><td>7</td></tr>
@@ -1518,12 +1518,12 @@
           <div>
             <h3>Fliegen und landen</h3>
             <ol>
-              <li>Ziehe am Desktop das <b>Schiffssymbol</b> auf ein Zielfeld. Auf dem Handy wischst du vom Symbol zum Ziel. Beim Ziehen leuchten gültige Zielfelder auf. Ein Flug verbraucht eine Energie und einen Flottenzug.</li>
+              <li>Ziehe am Desktop das <b>Schiffs- oder Armeesymbol</b> auf ein Zielfeld. Auf dem Handy wischst du vom Symbol zum Ziel. Gültige Ziele leuchten auf. Ein einzelnes Schiff verbraucht normalerweise eine Energie und einen Flottenzug.</li>
               <li>Wer einen Sektor zuerst besucht, deckt ihn auf und kann eine Karte wählen, sofern Karten verfügbar sind. Ein Klick oder Tipp aufs Feld öffnet die Feldansicht auf der gesamten Kartenfläche. Dort kannst du auch ohne Geste fliegen. Über das Schließen-Symbol kehrst du zur Sternenkarte zurück.</li>
               <li>Öffne im eigenen Zug das Planetenfeld und wähle <b>Landen und Außenposten gründen</b>. Am Gasplaneten heißt dieselbe Aktion <b>Gasstation errichten</b>. Sie kostet normalerweise zwei Energie, je ein Metall, Geld und Kultur sowie einen Flottenzug. Das Forschungsschiff wird verbraucht.</li>
               <li>Die Spielerfarbe am Feldrand zeigt, wer den Planeten kontrolliert. Ausgegraute Buttons nennen die fehlende Voraussetzung.</li>
             </ol>
-            <p>Fliegst du ein Portal an, kostet die gesamte Reise einschließlich Sprung 1 Energie und 1 Flottenzug. Zu dritt wählst du einen der beiden anderen Ausgänge, zu zweit erfolgt der Sprung automatisch. <b>Asteroiden abbauen</b> verbraucht einen Flottenzug und bringt einmalig drei Metall. Die Trümmer senken die Stärke jeder angreifenden Einheit um eins, bis mindestens 1.</p>
+            <p>Der Portalsprung kostet nichts zusätzlich zum Anflug. Zu dritt wählst du einen der beiden anderen Ausgänge. Zu zweit ist der Ausgang vorgegeben. Bei einem feindlichen Orbit legst du zuerst den Angriff fest. <b>Asteroiden abbauen</b> kostet einen Flottenzug und bringt einmalig drei Metall. Die Trümmer senken jede Angriffsstärke um 1, bis mindestens 1.</p>
             <p>Unter der Karte findest du drei Zoomstufen. In der vergrößerten Karte kannst du den Ausschnitt verschieben, indem du scrollst oder neben einem Schiffssymbol wischst.</p>
           </div>
           <div class="rulebook-figures">
@@ -1561,7 +1561,7 @@
               <tr><th scope="row"><orbita-icon name="outpost" /> Außenposten</th><td>Ein Außenposten auf einem Planeten vor Abschluss des Terraformings.</td></tr>
               <tr><th scope="row"><span class="sector-art" [style.background-position]="sectorPortraits.station" aria-hidden="true"></span> Raumstation</th><td>Verteidigt den Sektor und versperrt feindlichen Forschungsschiffen den Durchflug.</td></tr>
               <tr><th scope="row">Stufenanzeige, z. B. 1/2</th><td>Zeigt den Fortschritt beim Stationsausbau oder Terraforming. Gestrichelt bedeutet, dass Terraforming läuft. Gold zeigt die höchste Stufe an.</td></tr>
-              <tr><th scope="row"><span class="sector-art" [style.background-position]="sectorPortraits.portal" aria-hidden="true"></span> Portal</th><td>Die Ausgänge erscheinen beim Anflug. Im Duell folgt automatisch der Sprung zum einzigen Ausgang.</td></tr>
+              <tr><th scope="row"><span class="sector-art" [style.background-position]="sectorPortraits.portal" aria-hidden="true"></span> Portal</th><td>Die Ausgänge erscheinen beim Anflug. Im Duell ist der einzige Ausgang vorgegeben.</td></tr>
               <tr><th scope="row"><span class="sector-art" [style.background-position]="sectorPortraits.asteroid" aria-hidden="true"></span> Asteroidenfeld</th><td>Bringt beim Abbau einmalig drei Metall. Die zurückbleibenden Trümmer erschweren Angriffe.</td></tr>
             </tbody>
           </table>
@@ -1722,7 +1722,7 @@
           <p>Über das Kultursymbol <b>Volk</b> kannst du dauerhafte Gesetze erlassen. Jede der drei Stufen bringt eine zusätzliche Ressource pro Runde. Energiegesetz und Industrieförderung kosten nacheinander 3, 5 und 7 Kultur, das Bildungsprogramm 4, 6 und 8 Kultur. Eine Forschungsaktion kostet 2 Kultur, für Cephali 1. Ziehe bis zu drei verfügbare Technologiekarten und behalte eine. Karten im Vorrat und auf dem Ablagestapel stehen zur Auswahl. Liegen alle Technologien auf Händen oder installiert aus, pausiert die Forschung.</p>
           <p>Der Info-Button links neben den anderen Buttons auf jeder Spielerkarte zeigt die beiden Fähigkeiten des Volks. Das Kultursymbol öffnet den Kulturvorrat und die aktiven Gesetze. Beide Ansichten kannst du auch bei Bots öffnen.</p>
           <p>Für {{ fleetMoveCulture }} Kultur kannst du dort einen zusätzlichen Zug fürs gemeinsame Flottenkonto kaufen. Das ist eine freie Aktion. Der zusätzliche Zug gilt in dieser Runde. Für Flüge brauchst du weiterhin Energie.</p>
-          <p>Mit {{ fleetAcademyColonies }} fertigen Kolonien kannst du im selben Menü die <b>Flottenakademie</b> dauerhaft erforschen. Das kostet {{ fleetAcademyCost }} Kultur und einen Zug. Danach kann einmal pro Runde ein beladenes Kampfschiff ein benachbartes, aufgedecktes Eroberungsziel mit freiem Orbit anfliegen und sofort am Boden angreifen. Die Aktion kostet einen Flottenzug und drei Energie und steht beim Ziel unter <b>Orbit &amp; Aktionen</b>.</p>
+          <p>Mit {{ fleetAcademyColonies }} fertigen Kolonien kannst du im selben Menü die <b>Flottenakademie</b> für {{ fleetAcademyCost }} Kultur und einen Zug erforschen. Danach kann einmal pro Runde ein Kampfschiff oder eine Armee mit Trupps an Bord ein benachbartes, aufgedecktes Eroberungsziel mit freiem Orbit anfliegen und am Boden angreifen. Das kostet 3 Energie und die üblichen Flottenzüge für den Anflug. Die Aktion steht beim Ziel unter <b>Orbit &amp; Aktionen</b>.</p>
           <figure class="rulebook-combat-example">
             <img src="assets/manual/volksmenue.png" alt="Gesetze und Forschung mit Kulturvorrat, Flottenakademie und Flottenzug-Button." loading="lazy" decoding="async">
             <figcaption>Das Kultursymbol steht am Ende jeder Spielerkarte neben dem Spielkartensymbol.</figcaption>
