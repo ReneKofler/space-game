@@ -1,12 +1,12 @@
-import { Component, computed, input, OnDestroy, OnInit, output, signal } from '@angular/core';
+import { Component, computed, input, OnInit, output, signal } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
-import { troopNames, warshipClasses } from './campaign';
-import type { BattleDie, BattleReport } from './campaign';
+import { combatOrderKinds, combatOrders, combatOrderStrength, counterStrength, defaultBattleMatches, defenderPositionStrength, troopNames, warshipClasses } from './campaign';
+import type { BattleMatch, BattlePlan, BattleReport, BattleSetup, CombatOrder, CombatUnit, CombatUnitKind } from './campaign';
+import { cards } from './campaign-data';
 
-const pips: readonly number[][] = [[],[5],[1,9],[1,5,9],[1,3,7,9],[1,3,5,7,9],[1,3,4,6,7,9]];
-const rollingFaces = [1,4,2,6,3,5];
-const unitNames = {
-  ...troopNames, fighter:warshipClasses.fighter.name, cruiser:warshipClasses.cruiser.name, destroyer:warshipClasses.destroyer.name
+const unitNames: Record<CombatUnitKind,string> = {
+  ...troopNames, fighter:warshipClasses.fighter.name, cruiser:warshipClasses.cruiser.name,
+  destroyer:warshipClasses.destroyer.name, station:'Raumstation'
 };
 
 @Component({
@@ -15,50 +15,84 @@ const unitNames = {
   templateUrl:'./battle-view.html',
   styleUrl:'./battle-view.css'
 })
-export class BattleView implements OnInit, OnDestroy {
-  readonly report = input.required<BattleReport>();
+export class BattleView implements OnInit {
+  readonly report = input<BattleReport>();
+  readonly setup = input<BattleSetup>();
+  readonly defendingPlayer = input<string>();
   readonly location = input.required<string>();
   readonly attacker = input.required<string>();
   readonly defender = input.required<string>();
   readonly animate = input(false);
   readonly done = output<void>();
-  readonly frame = signal(0);
-  readonly rolling = signal(false);
-  readonly pips = pips;
-  readonly math = Math;
-  readonly pairs = computed(() => {
-    const {attackDice,defenseDice,attackUnits,defenseUnits} = this.report();
-    return Array.from({length:Math.max(attackDice.length,defenseDice.length)},(_,i) => ({
-      attack:attackDice[i],
-      defense:defenseDice[i],
-      attacker:attackUnits?.[i],
-      defender:defenseUnits?.[i]
-    }));
+  readonly commit = output<BattlePlan>();
+  readonly defend = output<CombatOrder>();
+  readonly matches = signal<BattleMatch[]>([]);
+  readonly useTactic = signal(false);
+  readonly selectedOrder = signal<CombatOrder | undefined>(undefined);
+  readonly combatOrders = combatOrders;
+  readonly combatOrderKinds = combatOrderKinds;
+  readonly combatOrderStrength = combatOrderStrength;
+  readonly defenderPositionStrength = defenderPositionStrength;
+  readonly cards = cards;
+  readonly counterStrength = counterStrength;
+  readonly unitNames = unitNames;
+  readonly requiredMatches = computed(() => {
+    const setup = this.setup();
+    return setup ? Math.min(setup.attackUnits.length,setup.defenseUnits.length) : 0;
   });
-  private animation?: ReturnType<typeof setInterval>;
+  readonly rows = computed(() => {
+    const report = this.report();
+    if (!report) return [];
+    const {attackUnits,defenseUnits,matches} = report;
+    const rows: {attack?: CombatUnit; defense?: CombatUnit}[] = attackUnits.map((attack,index) => {
+      const match = matches.find(pair => pair.attacker === index);
+      return {attack,defense:match && defenseUnits[match.defender]};
+    });
+    for (const [index,defense] of defenseUnits.entries()) {
+      if (!matches.some(pair => pair.defender === index)) rows.push({defense});
+    }
+    return rows;
+  });
 
   ngOnInit() {
-    if (!this.animate() || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    this.rolling.set(true);
-    this.animation = setInterval(() => {
-      this.frame.update(frame => frame + 1);
-      if (this.frame() >= 9) this.reveal();
-    },85);
+    const setup = this.setup();
+    if (setup && !this.defendingPlayer()) this.matches.set(defaultBattleMatches(setup.attackUnits,setup.defenseUnits));
   }
 
-  ngOnDestroy() { clearInterval(this.animation); }
-
-  reveal() {
-    clearInterval(this.animation);
-    this.rolling.set(false);
+  artwork(kind: CombatUnitKind) {
+    return kind === 'swarm' ? 'drone-swarm' : kind === 'station' ? 'space-station' : kind;
   }
 
-  visibleFace(result: number, row: number, side: number) {
-    return this.rolling() ? rollingFaces[(this.frame() + row * 2 + side * 3) % rollingFaces.length] : result;
+  unitName(kind: CombatUnitKind) {
+    return unitNames[kind];
   }
 
-  unitLabel(die: BattleDie | undefined) {
-    if (!die) return '';
-    return (die.kind ? unitNames[die.kind] : 'Raumstation') + (die.counter ? ' +1 Konter' : '');
+  targetOf(attacker: number) {
+    return this.matches().find(match => match.attacker === attacker)?.defender ?? -1;
+  }
+
+  assignTarget(attacker: number, event: Event) {
+    const defender = Number((event.target as HTMLSelectElement).value);
+    const previous = this.targetOf(attacker);
+    const other = this.matches().find(match => match.defender === defender && match.attacker !== attacker);
+    const matches = this.matches().filter(match => match.attacker !== attacker && match.defender !== defender);
+    if (other && previous >= 0) matches.push({attacker:other.attacker,defender:previous});
+    if (defender >= 0) matches.push({attacker,defender});
+    this.matches.set(matches);
+  }
+
+  engage() {
+    const order = this.selectedOrder();
+    if (!order) return;
+    if (this.defendingPlayer()) {
+      this.defend.emit(order);
+    } else if (this.matches().length === this.requiredMatches()) {
+      this.commit.emit({matches:this.matches(),tactic:this.useTactic() ? this.setup()?.tactic : undefined,attackOrder:order});
+    }
+  }
+
+  orderResult(attack: CombatOrder, defense: CombatOrder) {
+    if (attack === defense) return 'Stellungsvorteil · Verteidigung +' + defenderPositionStrength;
+    return (combatOrders[attack].beats === defense ? 'Angriff' : 'Verteidigung') + ' +' + combatOrderStrength + ' Stärke je Duell';
   }
 }

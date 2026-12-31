@@ -1,54 +1,60 @@
-:host { display: grid; gap: 12px; }
-.battle-heading h2 { font-size: clamp(20px, 4vw, 29px); }
-.battle-heading p, .battle-sides span, .battle-outcome small { color: #b6c8e4; font-size: 13px; }
-.battle-sides { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+:host { display: block; }
+.battle-scene {
+  display: grid; gap: 10px; padding: clamp(8px,2vw,20px); border: 1px solid #536e9a80;
+  border-radius: 12px; background: linear-gradient(#071226c9,#0b1528f0),url('../assets/space.png') center / cover;
+}
+.battle-scene.ground {
+  background-image: linear-gradient(#21192bc4,#1b1721f5),url('../assets/cards/terraform.jpg');
+}
+.battle-heading h2 { font-size: clamp(20px,4vw,27px); }
+.battle-heading p, .battle-sides small, .battle-outcome small, .battle-instruction { color: #b6c8e4; font-size: 13px; }
+.battle-sides, .battle-lineup { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; }
 .battle-sides div { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
 .battle-sides div:last-child { text-align: right; }
-.dice-pairs { display: grid; gap: 4px; }
-.dice-pair {
-  display: grid; grid-template-columns: 34px minmax(0, 1fr) 34px; align-items: center;
-  padding: 3px 5px; border: 1px solid #536e9a6e; border-radius: 9px; background: #101f37;
+.battle-lineup ol { list-style: none; display: grid; gap: 5px; align-content: start; padding: 0; margin: 0; min-width: 0; }
+.battle-lineup li { display: grid; gap: 4px; background: #101f37e8; border: 1px solid #536e9a80; border-radius: 9px; padding: 4px; }
+.battle-lineup label { display: grid; grid-template-columns: auto minmax(0,1fr); align-items: center; gap: 4px; font-size: 12px; }
+.battle-lineup select { width: 100%; color: #eef4ff; background: #10192a; border: 1px solid #536e9a; border-radius: 5px; padding: 5px 2px; }
+.battle-piece { display: flex; align-items: center; gap: 5px; min-width: 0; font-size: 12px; line-height: 1.15; }
+.battle-piece img { width: clamp(32px,8vw,58px); aspect-ratio: 1; object-fit: cover; border-radius: 5px; }
+.battle-piece span { display: grid; gap: 2px; overflow-wrap: anywhere; }
+.battle-piece.destroyed img { filter: grayscale(1); opacity: .58; }
+.unit-strength { color: #d7e8ff; }
+.unit-strength em { color: #ffda92; font-style: normal; font-weight: 700; }
+.unit-loss { color: #ffad9e; font-weight: 700; }
+.engagements { display: grid; gap: 5px; }
+.engagement {
+  display: grid; grid-template-columns: minmax(0,1fr) minmax(54px,.5fr) minmax(0,1fr); align-items: center;
+  gap: 3px; border: 1px solid #536e9a80; border-radius: 9px; background: #101f37e8; padding: 4px;
 }
-.combat-die, .no-die {
-  width: 31px; height: 31px; display: grid; place-items: center; justify-self: center;
-}
-.combat-die {
-  grid: repeat(3, 1fr) / repeat(3, 1fr); padding: 5px; border-radius: 7px;
-  background: #f0dfb8; color: #332419; box-shadow: inset 0 0 0 1px #fff9, 0 2px 3px #0007;
-}
-.combat-die.defender-die { background: #cde7fb; color: #17314b; }
-.combat-die i { width: 5px; height: 5px; border-radius: 50%; background: currentColor; }
-.no-die { color: #a4bbdb; }
-.rolling .combat-die { animation: toss .27s ease-in-out infinite alternate; }
-.rolling .defender-die { animation-delay: -.13s; }
-.pair-outcome { padding-inline: 5px; text-align: center; color: #b6c8e4; font-size: 12px; }
-.pair-outcome.hit { color: #ffda92; }
-.pair-units { display: block; color: #b6c8e4; overflow-wrap: anywhere; }
-.pair-units .counter { color: #ffda92; font-weight: 700; }
-.battle-outcome { min-height: 34px; display: grid; gap: 2px; font-size: 13px; }
+.engagement-result, .empty-position { text-align: center; color: #ffda92; font-size: 11px; }
+.battle-outcome, .combat-tactic span { display: grid; gap: 3px; }
+.battle-outcome { font-size: 13px; }
 .battle-outcome b { color: #ffda92; }
-.battle-continue { justify-self: center; width: min(100%,240px); height: 34px; }
-@media (min-width: 760px) {
-  .dice-pairs { grid-template-columns: repeat(auto-fit,minmax(164px,1fr)); }
+.combat-tactic { display: flex; align-items: center; gap: 8px; padding: 6px; border-radius: 6px; background: #15213a; font-size: 13px; }
+.battle-controls { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
+.combat-orders {
+  display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 5px;
+  border: 0; padding: 0; margin: 0; min-width: 0;
 }
-@media (min-width: 760px) and (max-height: 640px) {
-  .battle-heading { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
-  .battle-heading h2 { font-size: 21px; }
-  .battle-sides div { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; }
-  .battle-sides div:last-child { justify-content: flex-end; }
-  .battle-outcome { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 2px 8px; }
+.combat-orders legend { padding: 0 0 4px; color: #b6c8e4; font-size: 12px; }
+.combat-orders label {
+  display: flex; align-items: flex-start; gap: 3px; padding: 4px;
+  border: 1px solid #536e9a80; border-radius: 6px; background: #101f37e8; cursor: pointer;
+  font-size: 12px; overflow-wrap: anywhere;
 }
-@media (max-width: 520px) and (max-height: 740px) {
-  .dice-pairs { grid-template-columns: repeat(2,minmax(0,1fr)); }
-  .dice-pair { grid-template-columns: 25px minmax(0,1fr) 25px; padding-inline: 3px; }
-  .combat-die, .no-die { width: 23px; height: 23px; }
-  .combat-die { padding: 3px; }
-  .combat-die i { width: 3px; height: 3px; }
-  .pair-outcome { padding-inline: 3px; font-size: 10px; }
+.combat-orders label:has(input:checked) { border-color: #ffda92; }
+.combat-orders input { margin-inline: 0; accent-color: #ffc966; }
+.combat-orders span { display: grid; gap: 2px; min-width: 0; }
+.combat-orders small, .orders-result span { color: #d3def0; }
+.orders-result { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 6px; font-size: 12px; }
+.orders-result b:last-child { text-align: right; }
+.orders-result span { text-align: center; }
+@media (min-width: 680px) {
+  .battle-lineup ol { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .engagements { grid-template-columns: repeat(2,minmax(0,1fr)); }
 }
-@keyframes toss {
-  from { transform: translateY(3px) rotate(-13deg); }
-  to { transform: translateY(-4px) rotate(13deg); }
+@media (prefers-reduced-motion: no-preference) {
+  .reveal .engagement { animation: reveal .28s ease-out both; }
+  @keyframes reveal { from { opacity: .1; transform: translateY(4px); } }
 }
-@media (prefers-reduced-motion: reduce) { .rolling .combat-die { animation: none; } }
-.boosted-face { grid-area: 1 / 1 / -1 / -1; align-self: center; justify-self: center; font-size: 1.15em; }

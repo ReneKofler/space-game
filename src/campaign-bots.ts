@@ -3,11 +3,11 @@ import type { Balance, Card } from './campaign-data.ts';
 import { raceIds } from './races.ts';
 import type { Race } from './races.ts';
 import {
-  abilityRace, actionTile, available, battleKinds, battleStrength, battleTallies, beginAction, buyFleetMove, canAttack, canFoundHabitat, canHarvestFrom, chooseCard, choosePortalExit, civicLawLevel, civicLaws, distance, exchangeCard, findUnit, fleetMoveCulture, handLimit,
+  abilityRace, actionTile, available, battleForecast, battleKinds, battleTallies, beginAction, buyFleetMove, canAttack, canFoundHabitat, canHarvestFrom, chooseCard, choosePortalExit, civicLawLevel, civicLaws, distance, exchangeCard, findUnit, fleetMoveCulture, handLimit,
   coronationWorlds, finishPlayerRound, isBlockaded, isColony, marketMoneyChange, newCampaign, orbitalHarvestYield,
-  fleetMovement, portalExits, productionBuildings, productionYield, random, terraformRequirement, transportCapacity, troopAdvantage, troopCount, troopKinds
+  fleetMovement, portalExits, prepareBattle, preparePortalBattle, productionBuildings, productionYield, random, terraformRequirement, transportCapacity, troopAdvantage, troopCount, troopKinds
 } from './campaign.ts';
-import type { Action, CampaignState, PlayerCount, Seat, StartRules, Strategy, Tile, Unit } from './campaign.ts';
+import type { Action, BattlePlan, BattleSetup, CampaignState, PlayerCount, Seat, StartRules, Strategy, Tile, Unit } from './campaign.ts';
 
 export const strategyNames: Record<Strategy, string> = {
   balanced: 'Ausgewogen', industry: 'Industrie', aggressive: 'Expansion'
@@ -277,12 +277,19 @@ const cardValues: Record<Card, number> = {
   shield:8,depot:9,observatory:9,salvage:6,retreat:5,hospital:8,pioneers:11,tradeRoute:8,stationModule:8,veterans:7,convoy:7
 };
 
-export function botTurn(state: CampaignState, strategy: Strategy) {
+type DeferCombat = (setup: BattleSetup, plan: BattlePlan, execute: (state: CampaignState, plan: BattlePlan) => boolean) => boolean;
+
+export function botTurn(state: CampaignState, strategy: Strategy, deferCombat?: DeferCombat) {
   if (state.winner !== null) return;
   if (state.portalTransit) {
     const exits = portalExits(state).filter(exit => !exit.blocked);
     const exit = exits.find(option => !option.hostile) ?? exits[0];
-    if (exit) choosePortalExit(state,exit.tile.id);
+    if (exit) {
+      const setup = preparePortalBattle(state,exit.tile.id);
+      const plan = setup && battleForecast(state,setup).plan;
+      if (setup && plan && deferCombat?.(setup,plan,(draft,orders) => choosePortalExit(draft,exit.tile.id,orders))) return;
+      choosePortalExit(state,exit.tile.id,plan);
+    }
     return;
   }
   if (state.discarding) {
@@ -302,9 +309,11 @@ export function botTurn(state: CampaignState, strategy: Strategy) {
     let triedFleetMove = false;
     for (;;) {
       const choices = available(state).map(action => {
-        const battle = battleStrength(state, action);
-        const penalty = battle ? Math.max(0,battle.defense - battle.attack) * 7 + (action.kind === 'invade' && action.order ? 2 : 0) : 0;
-        return {action,score:botScore(state,action,strategy,troops,fighters) + random(state) * 3 - penalty};
+        const setup = prepareBattle(state,action);
+        const forecast = setup && battleForecast(state,setup);
+        const orderCost = action.kind === 'invade' && action.order ? 2 : 0;
+        return {action,setup,plan:forecast?.plan,score:botScore(state,action,strategy,troops,fighters) + random(state) * 3 +
+          (forecast?.value ?? 0) - orderCost};
       }).sort((a,b) => b.score - a.score);
       const choice = choices[0];
       if (!choice || choice.score < 6) {
@@ -316,7 +325,9 @@ export function botTurn(state: CampaignState, strategy: Strategy) {
         return;
       }
       const action = choice.action;
-      beginAction(state,action);
+      if (choice.setup && choice.plan && deferCombat?.(choice.setup,choice.plan,
+        (draft,orders) => beginAction(draft,action,undefined,undefined,orders))) return;
+      beginAction(state,action,undefined,undefined,choice.plan);
       if (action.kind !== 'buy' && action.kind !== 'sell' && action.kind !== 'biosphere') break;
     }
   }

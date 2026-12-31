@@ -9,7 +9,7 @@
     <button class="outlined" (click)="openSetup()" [attr.aria-current]="setupOpen() ? 'page' : null" aria-label="Neues Spiel"><orbita-icon name="plus" /><span>Neues Spiel</span></button>
   </nav>
 </header>
-<div class="card-exchange-status" role="status">@if (cardExchangeNotice()) { <span><orbita-icon name="dice" /> {{ cardExchangeNotice() }}</span> }</div>
+<div class="card-exchange-status" role="status">@if (cardExchangeNotice()) { <span>{{ cardExchangeNotice() }}</span> }</div>
 
 @if (setupOpen()) {
   <main class="setup-page" aria-labelledby="setup-title">
@@ -104,7 +104,7 @@
 <main class="campaign">
   <section class="sector-map" aria-labelledby="map-title">
     <div class="map-layout">
-      <div class="map-status" [inert]="actionOpen()">
+      <div class="map-status" [inert]="turnScreenLocked()">
         <div class="overview">
           <div class="turn-status" [style.--color]="colors[state().current]">
             @if (state().winner !== null) {
@@ -118,7 +118,7 @@
           <div class="overview-controls">
             @if (activeHuman()) {
               <button type="button" class="outlined finish-round" aria-label="Für diese Runde fertig" title="Für diese Runde fertig"
-                [disabled]="resolving() || actionOpen()" (click)="finishRound()">Runde fertig</button>
+                [disabled]="!turnControlsAvailable()" (click)="finishRound()">Runde fertig</button>
             }
             @if (hasBots()) {
               <button type="button" class="outlined bot-toggle" (click)="togglePause()" [attr.aria-pressed]="paused()"
@@ -150,7 +150,7 @@
                   <small class="crew-pilot">{{ player.pilot === 'human' ? 'Mensch' : 'Bot' }}</small>
                 }
               </div>
-              <button type="button" class="holdings" [disabled]="i !== state().current || !canOpenMarket()"
+              <button type="button" class="holdings" [disabled]="i !== state().current || !turnControlsAvailable()"
                 [attr.title]="i === state().current ? 'Galaktischen Markt öffnen' : null" (click)="openMarket($event)">
                 <span class="sr">{{ i === state().current ? 'Galaktischen Markt öffnen. ' : player.name + ' · ' }}</span>
                 @for (resource of resources; track resource) {
@@ -257,7 +257,7 @@
       @if (state().winner === null) {
         @if (selectingPortal()) {
           <section #portalPrompt class="portal-choice" aria-labelledby="portal-title" tabindex="-1">
-            <h2 id="portal-title">Portalausgang wählen</h2>
+              <h2 id="portal-title">{{ portalOptions().length === 1 ? 'Portalausgang' : 'Portalausgang wählen' }}</h2>
             <div class="portal-options">
               @for (option of portalOptions(); track option.tile.id) {
                 <button type="button" class="outlined portal-option" [disabled]="option.blocked"
@@ -300,7 +300,7 @@
             [class.portal-exit]="!!exit" [class.portal-entry]="entry"
             [disabled]="selectingPortal() && (!exit || exit.blocked)"
             [class.flight-target]="flightTargets()?.has(field.id)"
-            [class.flight-attack]="flightGesture()?.icon === 'warship' && flightTargets()?.has(field.id) && attackDestinations().has(field.id)"
+            [class.flight-attack]="(flightGesture()?.icon === 'warship' || flightGesture()?.icon === 'army') && flightTargets()?.has(field.id) && attackDestinations().has(field.id)"
             [class.flight-hover]="flightTargets()?.has(field.id) && flightGesture()?.target === field.id"
             [attr.data-hex]="field.id"
             [style.left.%]="coords.x" [style.top.%]="coords.y"
@@ -337,12 +337,14 @@
                 }
                 @if (units.markers.length) {
                   <span class="map-units" aria-hidden="true">
-                    @for (unit of units.markers; track unit.icon) {
-                      @let fly = activeHuman() && boardFlights().has(field.id + ':' + unit.icon);
-                      <span class="unit-marker" [class.flight-handle]="fly"
+                    @for (unit of units.markers; track unit.army ?? (unit.icon + ':' + unit.owner)) {
+                      @let neutral = unit.owner === neutralFleet;
+                      @let fly = !neutral && activeHuman() && boardFlights().has(markerKey(field.id,unit.icon,unit.army));
+                      <span class="unit-marker" [class.flight-handle]="fly" [class.neutral-unit]="neutral" [class.army-marker]="unit.army !== undefined"
                         [style.color]="unit.owner === null ? null : playerColor(unit.owner)"
-                        [attr.title]="!fly && unit.icon === 'warship' && activeHuman() ? warshipStatus().get(field.id)?.join('\n') : null"
-                        (pointerdown)="beginFlightGesture($event,field.id,unit.icon)">
+                        [attr.title]="unit.army !== undefined ? 'Armee ' + unit.army + ' · ' + unit.count + ' Kampfschiffe' :
+                          neutral ? 'Neutrale Zentralflotte' : !fly && unit.icon === 'warship' && activeHuman() ? warshipStatus().get(field.id)?.join('\n') : null"
+                        (pointerdown)="fly && beginFlightGesture($event,field.id,unit.icon,unit.army)">
                         <orbita-icon [name]="unit.icon" /><span>{{ unit.count }}</span>
                       </span>
                     }
@@ -383,6 +385,18 @@
                 [attacker]="playerName(report.attacker)"
                 [defender]="defenderNames(report)" (done)="closeBoardDialog()" />
             }
+          } @else if (defensePlanning(); as pending) {
+            <orbita-battle-view [setup]="pending.setup" [defendingPlayer]="playerName(pending.seat)"
+              [location]="tileName(state().tiles[pending.setup.tile])"
+              [attacker]="playerName(pending.setup.attacker)"
+              [defender]="battleDefenders(pending.setup)"
+              (defend)="confirmDefense($event)" />
+          } @else if (combatPlanning(); as pending) {
+            <orbita-battle-view [setup]="pending.setup"
+              [location]="tileName(state().tiles[pending.setup.tile])"
+              [attacker]="playerName(pending.setup.attacker)"
+              [defender]="battleDefenders(pending.setup)"
+              (commit)="confirmBattle($event)" (done)="closeBoardDialog()" />
           } @else {
           <div class="action-content">
             @if (popupTile(); as world) {
@@ -408,6 +422,30 @@
                   } @else {
                     <h2 id="action-title">{{ tileName(world) }}</h2>
                   }
+                  @if (fieldPage() && world.feature === 'nexus' && world.revealed) {
+                    <p class="station-fleet-status">
+                      @if (state().nexusOwner !== undefined) {
+                        <b>Kontrolle · {{ playerName(state().nexusOwner!) }}</b>
+                      }
+                      @if (!stationFleetSize()) {
+                        <span>Keine Schiffe der Zentralflotte übrig</span>
+                      } @else if (state().nexusPaid) {
+                        <span>{{ stationFleetSize() }} Schiffe unter Kommando · {{ stationTribute }} Geld Tribut pro Runde</span>
+                      } @else if (state().nexusOwner !== undefined) {
+                        <span>{{ stationFleetSize() }} neutrale Schiffe · Geldproduktion {{ stationProduction() }} / {{ stationTribute }} · Noch nötig {{ stationTribute - stationProduction() }} Geld pro Runde</span>
+                      } @else {
+                        <span>{{ stationFleetSize() }} neutrale Schiffe · Kommando ab {{ stationTribute }} Geldproduktion pro Runde</span>
+                      }
+                    </p>
+                  }
+                  @if (fieldPage() && world.revealed && (world.kind === 'home' || terraformRequirement(world) || world.feature === 'dwarf' || world.stationOwner !== undefined)) {
+                    <div class="sector-production" role="group" aria-label="Gesamtertrag dieses Sektors am Rundenende">
+                      <span class="sector-production-label">Rundenertrag</span>
+                      @for (item of sectorProduction(); track item.resource) {
+                        <orbita-amount [kind]="item.resource" [value]="item.amount" [bonus]="true" />
+                      } @empty { <span>Kein Ertrag</span> }
+                    </div>
+                  }
                 </div>
                 @if (!resolving()) {
                   <button type="button" class="board-close" (click)="closeActions()" aria-label="Schließen">
@@ -424,7 +462,7 @@
                       <button type="button" class="move-button" (click)="applyRewardAction(choice.index,action)">
                         <span>{{ rewardTargetLabel(action) }}
                           @if (action.kind === 'invade' && battle(action); as strength) {
-                            <small class="battle-preview">Angriff {{ strength.attack }} W6 · Verteidigung {{ strength.defense }} W6</small>
+                            <small class="battle-preview">Einheiten · Angriff {{ strength.attack }} · Verteidigung {{ strength.defense }}</small>
                           }
                         </span>
                       </button>
@@ -441,7 +479,7 @@
                 @for (card of current().hand; track $index; let i = $index) {
                   @let actions = rewardActions()[i];
                   <article class="reward-card" [attr.aria-label]="cards[card].name">
-                    <orbita-playing-card [id]="card" [compact]="true" exchangeMode="enabled"
+                    <orbita-playing-card [id]="card" [exchange]="current().handExchanges?.[i]" [compact]="true" exchangeMode="enabled"
                       (redeem)="applyRewardAction(i,{kind:'exchange'})" />
                     @if (actions.length) {
                       @let verb = card === 'yard' || card === 'bastion' ? 'Installieren' : 'Einsetzen';
@@ -453,7 +491,7 @@
                   </article>
                 }
               </div>
-            } @else if (state().offer; as offer) {
+            } @else if (eventPage() && state().offer; as offer) {
               @let handFull = current().hand.length >= handLimit;
               <div class="panel-top">
                 <span class="phase">{{ rewardReasons[offer.reward] }}</span>
@@ -478,7 +516,7 @@
                 @for (card of offer.cards; track $index; let i = $index) {
                   @let actions = rewardActions()[i];
                   <article class="reward-card" [attr.aria-label]="cards[card].name">
-                    <orbita-playing-card [id]="card" [compact]="true" exchangeMode="enabled"
+                    <orbita-playing-card [id]="card" [exchange]="offer.exchanges?.[i]" [compact]="true" exchangeMode="enabled"
                       (click)="pickCard(i)" (redeem)="applyRewardAction(i,{kind:'exchange'})" />
                     <div class="reward-card-actions">
                       <button type="button" class="outlined mini" [attr.aria-label]="cards[card].name + ' auf die Hand nehmen'"
@@ -504,7 +542,7 @@
               @if (technologyChoice(); as card) {
                 @let technology = cards[card];
                 <div class="technology-picker">
-                  <orbita-playing-card [id]="card" [compact]="true" [summary]="true" (details)="openCardDetails(card)" />
+                  <orbita-playing-card [id]="card" [exchange]="technologyExchange()" [compact]="true" [summary]="true" (details)="openCardDetails(card,technologyExchange())" />
                   <section aria-labelledby="technology-targets-title">
                     <h3 id="technology-targets-title">Ziel wählen</h3>
                     @if ('target' in technology) { <p>{{ technology.target }} · Kostet einen Zug.</p> }
@@ -520,7 +558,7 @@
                         <p>Kein geeignetes Ziel verfügbar. Prüfe den Zieltyp, Blockaden und die Einheitenlimits.</p>
                       }
                     </div>
-                    <button type="button" class="quiet" (click)="technologyChoice.set(null)">Zurück zu den Handkarten</button>
+                    <button type="button" class="quiet" (click)="technologyIndex.set(null)">Zurück zu den Handkarten</button>
                   </section>
                 </div>
               } @else {
@@ -536,16 +574,19 @@
                   @if (ownHandVisible()) {
                     <section>
                       <h3>Handkarten <small>{{ cardPlayer().hand.length }} / {{ handLimit }}</small></h3>
-                      @if (!canPlayHand() && cardPlayer().hand.length) { <p>Du kannst Karten in deinem eigenen Zug einsetzen.</p> }
+                      @if (!canPlayHand() && cardPlayer().hand.length) {
+                        <p>{{ state().offer ? 'Schließe zuerst das offene Kartenangebot ab.' : 'Du kannst Karten in deinem eigenen Zug einsetzen.' }}</p>
+                      }
                       @if (cardPlayer().jammerReady) { <p>Störsender für den nächsten Orbitangriff bereit.</p> }
                       <div class="card-grid hand-grid">
                         @for (card of cardPlayer().hand; track $index) {
                           <div class="hand-slot">
-                            <orbita-playing-card [id]="card" [compact]="true" [summary]="true" (details)="openCardDetails(card)" [exchangeMode]="canPlayHand() ? 'enabled' : 'disabled'" (redeem)="redeemCard($index)" />
+                            @let exchange = cardPlayer().handExchanges?.[$index];
+                            <orbita-playing-card [id]="card" [exchange]="exchange" [compact]="true" [summary]="true" (details)="openCardDetails(card,exchange)" [exchangeMode]="canPlayHand() ? 'enabled' : 'disabled'" (redeem)="redeemCard($index)" />
                             @if (card !== 'evacuate' && card !== 'refinery') {
                               @let verb = card === 'yard' || card === 'bastion' ? 'Installieren' : 'Einsetzen';
                               <button type="button" class="outlined mini" [attr.aria-label]="cards[card].name + ' ' + verb.toLowerCase()"
-                                [disabled]="!canPlayHand()" (click)="technologyChoice.set(card)">{{ verb }}</button>
+                                [disabled]="!canPlayHand()" (click)="technologyIndex.set($index)">{{ verb }}</button>
                             }
                           </div>
                         } @empty {
@@ -584,14 +625,12 @@
                 }
                 @if (tile().stationOwner !== undefined) {
                   <p [style.color]="colors[tile().stationOwner!]">Kontrolle · {{ playerName(tile().stationOwner!) }} · Station Stufe {{ tile().stationLevel ?? 1 }}</p>
-                  <p>Die Station sperrt den Sektor für feindliche Forschungsschiffe. Sie würfelt im Orbit mit und wird beim ersten Treffer anstelle eines eigenen Schiffs zerstört. Eigene Kreuzer erhalten hier +1 auf ihren Verteidigungswurf.</p>
-                  <p><b>Stufe 2</b> · Zusätzlich +1 auf den höchsten Verteidigungswurf, bis maximal {{ combatDieCap }}.</p>
+                  <p>Die Station sperrt den Sektor für feindliche Forschungsschiffe. Sie verteidigt mit Stärke {{ combatValues.station }} und wird beim ersten Treffer anstelle eines eigenen Schiffs zerstört. Eigene Kreuzer erhalten hier +1 Stärke.</p>
+                  <p><b>Stufe 2</b> · Zusätzlich +1 Stärke für die stärkste verteidigende Einheit.</p>
                 }
                 @switch (tile().revealed ? tile().feature : undefined) {
                   @case ('nexus') {
-                    <p>Kontrolle · {{ state().nexusOwner === undefined ? 'Neutral' : playerName(state().nexusOwner!) }}</p>
-                    <p>Die Station ist unzerstörbar. Sichere den Orbit und setze Bodentrupps von einem Kampfschiff ab. Zwei Kreuzer und zwei Jäger warten hier zu Spielbeginn. Der Besitzer übernimmt die Flotte ab {{ stationTribute }} Geldproduktion. Der Tribut wird am Rundenende vom Ertrag abgezogen.
-                      Geldproduktion {{ stationProduction() }} / {{ stationTribute }} · {{ state().nexusPaid ? 'Flotte unter Kommando' : 'Flotte neutral' }}</p>
+                    <p>Die Station ist unzerstörbar. Sichere den Orbit und setze Bodentrupps von einem Kampfschiff ab. Zwei Kreuzer und zwei Jäger warten hier zu Spielbeginn. Für das Kommando zählt die Geldproduktion pro Runde vor Tribut. Der Tribut wird am Rundenende vom Ertrag abgezogen.</p>
                   }
                   @case ('pulsar') { <p>Bei der ersten Erkundung erhältst du 2 Energie.</p> }
                   @case ('ruins') {
@@ -599,12 +638,10 @@
                     @else if (tile().visited) { <p>Dieser Sektor wurde bereits erkundet.</p> }
                     @else { <p>Wer den Sektor zuerst erkundet, birgt einen zufälligen Fund.</p> }
                   }
-                  @case ('nebula') { <p>Die erste Erkundung bringt 2 Geld. Der höchste Verteidigungswurf im Orbit erhält +1.</p> }
+                  @case ('nebula') { <p>Die erste Erkundung bringt 2 Geld. Die stärkste verteidigende Einheit im Orbit erhält +1 Stärke.</p> }
                   @case ('dwarf') {
                     @if (tile().owner === null) {
                       <p>Im freien Orbit kannst du {{ dwarfCultureYield }} Kultur fördern. Die Besiedlung verbraucht ein Forschungsschiff und sichert den Ertrag am Rundenende.</p>
-                    } @else {
-                      <p>Siedlungsertrag am Rundenende <orbita-amount kind="culture" [value]="dwarfCultureYield" [bonus]="true" />.</p>
                     }
                   }
                 }
@@ -613,12 +650,14 @@
                     @if (tile().terraformPending) { · {{ blockaded() ? 'pausiert' : 'nächste Stufe am Rundenende' }} }
                   </p>
                 }
-                @if (blockaded()) { <p>Orbit blockiert · Kein Ertrag und kein Terraforming-Fortschritt.</p> }
+                @if (blockaded()) {
+                  <p>Orbit blockiert · {{ sectorProduction().length ? 'Verminderter Ertrag' : 'Kein Ertrag' }} · Terraforming pausiert.</p>
+                }
                 @if (tile().suppressed) { <p>Produktion durch Bombardement lahmgelegt.
                   @if (tile().bombardmentDamage && !tile().spaceHabitat) { Ein Zerstörer im Orbit kann den Planeten vernichten. }
                   @else { Weitere Treffer können Gebäude oder Terraforming beschädigen. }
                 </p> }
-                @if (tile().asteroidDebris) { <p>Asteroidentrümmer · −1 auf jeden Angriffswürfel. Der Mindestwert bleibt 1.</p> }
+                @if (tile().asteroidDebris) { <p>Asteroidentrümmer · −1 Stärke für jede angreifende Einheit. Der Mindestwert bleibt 1.</p> }
                 @if (tile().planetDebris && !tile().spaceHabitat) {
                   <p>{{ tile().stationOwner === undefined ? 'In den Planetentrümmern kann eine Raumstation gebaut werden.' : 'Die Raumstation steht in den Planetentrümmern.' }}</p>
                 }
@@ -631,18 +670,16 @@
                     <button type="button" class="move-button" [disabled]="!!outpost.reason" (click)="take(outpost.action)">
                       <span class="construction-label">
                         <img class="game-art" src="assets/construction/outpost.jpg" alt="" />
-                        <span>Außenposten bauen
+                        <span>{{ actionName(outpost.action) }}
                           @if (outpost.reason) { <small class="move-shortfall">{{ outpost.reason }}</small> }
                           @else { <small class="building-detail">Liefert Rohstoffe und ermöglicht Terraforming.</small> }
                         </span>
                       </span>
-                      @if (!tile().outpost) {
-                        <span class="move-cost">
-                          @if (outpost.cost.metal) { <orbita-amount kind="metal" [value]="outpost.cost.metal" /> }
-                          @if (outpost.cost.money) { <orbita-amount kind="money" [value]="outpost.cost.money" /> }
-                          @if (outpost.cost.culture) { <orbita-amount kind="culture" [value]="outpost.cost.culture" /> }
-                        </span>
-                      }
+                      <span class="move-cost">
+                        @if (outpost.cost.metal) { <orbita-amount kind="metal" [value]="outpost.cost.metal" /> }
+                        @if (outpost.cost.money) { <orbita-amount kind="money" [value]="outpost.cost.money" /> }
+                        @if (outpost.cost.culture) { <orbita-amount kind="culture" [value]="outpost.cost.culture" /> }
+                      </span>
                     </button>
                   }
                   @if (terraform) {
@@ -668,12 +705,6 @@
                 </section>
               }
               @if (planetView()) {
-                <p class="sector-production">
-                  <strong>Ertrag dieses Sektors</strong>
-                  @for (item of sectorProduction(); track item.resource) {
-                    <orbita-amount [kind]="item.resource" [value]="item.amount" [bonus]="true" />
-                  } @empty { <span>Kein Ertrag</span> }
-                </p>
                 @let surfaceName = tile().spaceHabitat ? 'Habitat-Bauplätze' : 'Planetenoberfläche';
                 <ng-template #builtSite let-building>
                   <div class="surface-site occupied">
@@ -774,6 +805,103 @@
                 </section>
               }
               @if (fieldTab() === 'units') {
+                @if (cargoPanel(); as transport) {
+                  <section class="sector-forces transport-panel" aria-label="Truppentransfer">
+                    <h3>Truppentransfer</h3>
+                    @if (transport.blocker; as reason) {
+                      <p class="muted">{{ reason }}</p>
+                    } @else if (transport.selected; as carrier) {
+                      <div class="transport-ships" role="group" aria-label="Transportschiff wählen">
+                        @for (ship of transport.ships; track ship.unit.id) {
+                          <button type="button" class="outlined mini transport-ship" [attr.aria-pressed]="ship.unit.id === carrier.unit.id"
+                            (click)="transportSelection.set(ship.unit.id)">
+                            <img class="game-art" [src]="'assets/construction/' + (ship.unit.shipClass ?? 'cruiser') + '.jpg'" alt="" />
+                            <span>{{ vesselName(ship.unit) }}<small>{{ ship.troops.length }} / {{ ship.capacity }} belegt</small></span>
+                          </button>
+                        }
+                      </div>
+                      <div class="transport-layout">
+                        <div>
+                          <h4>Garnison</h4>
+                          <div class="transport-troops">
+                            @for (troop of transport.garrison; track troop.kind) {
+                              <button type="button" class="outlined mini transport-troop" [disabled]="carrier.troops.length >= carrier.capacity"
+                                [attr.aria-label]="troopNames[troop.kind] + ' auf ' + vesselName(carrier.unit) + ' einladen, ' + troop.count + ' verfügbar'"
+                                (click)="stageCargo(troop.kind)">
+                                <img class="game-art" [src]="'assets/construction/' + troopArt[troop.kind] + '.jpg'" alt="" />
+                                <span><b>{{ troop.count }} × {{ troopNames[troop.kind] }}</b><small>Einladen</small></span>
+                              </button>
+                            } @empty {
+                              <span class="muted">Keine Trupps zum Einladen.</span>
+                            }
+                          </div>
+                        </div>
+                        <div>
+                          <h4>An Bord · {{ carrier.troops.length }} / {{ carrier.capacity }}</h4>
+                          <div class="transport-troops">
+                            @for (kind of transport.slots; track $index; let i = $index) {
+                              @if (kind) {
+                                <button type="button" class="outlined mini transport-troop" (click)="stageDisembark(i)"
+                                  [attr.aria-label]="troopNames[kind] + ' aus Platz ' + (i + 1) + ' in die Garnison absetzen'">
+                                  <img class="game-art" [src]="'assets/construction/' + troopArt[kind] + '.jpg'" alt="" />
+                                  <span><b>{{ troopNames[kind] }}</b><small>Absetzen</small></span>
+                                </button>
+                              } @else {
+                                <span class="transport-empty"><orbita-icon name="plus" /> Freier Platz</span>
+                              }
+                            }
+                          </div>
+                        </div>
+                      </div>
+                      <div class="transport-footer">
+                        <small class="muted">Eine Aktion · keine Energie oder Flottenzüge</small>
+                        <button type="button" class="outlined mini" [disabled]="!transport.assignments.length" (click)="resetTransport()">Zurücksetzen</button>
+                        <button type="button" class="primary mini" [disabled]="!transport.assignments.length" (click)="applyTransport()">Transfer bestätigen</button>
+                      </div>
+                    }
+                  </section>
+                }
+                @if (sectorArmies().length || (activeHuman() && armyCandidates().length >= 2)) {
+                  <section class="sector-forces army-panel" aria-label="Armeen in diesem Sektor">
+                    <header>
+                      <h3>Armeen</h3>
+                      @if (activeHuman() && armyCandidates().length >= 2) {
+                        <button type="button" class="outlined mini" [attr.aria-expanded]="armyEditor()" (click)="toggleArmyEditor()">
+                          {{ armyEditor() ? 'Auswahl schließen' : 'Schiffe zusammenführen' }}
+                        </button>
+                      }
+                    </header>
+                    @for (army of sectorArmies(); track army.id) {
+                      <div class="army-summary">
+                        <orbita-icon name="army" />
+                        <span>
+                          <b>Armee {{ army.id }}</b> · {{ playerName(army.owner) }}
+                          <small>{{ army.ships.length }} Kampfschiffe · {{ army.cargo }} Trupps an Bord</small>
+                          <small>{{ army.composition }} · Flug {{ army.maneuvers }} {{ army.maneuvers === 1 ? 'Flottenzug' : 'Flottenzüge' }}</small>
+                        </span>
+                        @if (activeHuman() && army.owner === state().current) {
+                          <button type="button" class="outlined mini" [attr.aria-label]="'Armee ' + army.id + ' auflösen'" (click)="dissolveArmy(army.id)">Auflösen</button>
+                        }
+                      </div>
+                    }
+                    @if (armyEditor()) {
+                      <fieldset class="army-picker">
+                        <legend>Kampfschiffe für die Armee wählen</legend>
+                        @for (ship of armyCandidates(); track ship.id) {
+                          <label>
+                            <input type="checkbox" [checked]="armySelection().includes(ship.id)" (change)="selectArmyShip(ship.id,$event)">
+                            <span>{{ vesselName(ship) }}<small>{{ ship.embarked?.length ?? 0 }} / {{ transportCapacity(ship) }} Trupps an Bord
+                              @if (ship.army !== undefined) { · Armee {{ ship.army }} }
+                            </small>
+                            @if (cargoNames(ship); as cargo) { <small>{{ cargo }}</small> }
+                            </span>
+                          </label>
+                        }
+                        <button type="button" class="primary mini" [disabled]="!canFormSelectedArmy()" (click)="organizeArmy()">Armee bilden</button>
+                      </fieldset>
+                    }
+                  </section>
+                }
                 <section class="sector-forces" aria-label="Einheiten in diesem Sektor">
                   <h3>Einheiten in diesem Sektor</h3>
                   @for (crew of fleet()[tile().id].crews; track crew.owner) {
@@ -796,7 +924,9 @@
                             </li>
                           }
                         }
-                        @if (crew.ground) {
+                        @let managed = crew.owner === state().current && cargoPanel() && !cargoPanel()?.blocker &&
+                          !crew.mercenaries.length && !tile().mercenaryInfantry?.length;
+                        @if (crew.ground && !managed) {
                           @for (kind of troopKinds; track kind) {
                             @if (troopCount(tile(),kind); as count) {
                               <li><img class="game-art" [src]="'assets/construction/' + troopArt[kind] + '.jpg'" alt="" />
@@ -808,11 +938,13 @@
                             }
                           }
                         }
-                        @for (kind of troopKinds; track kind) {
-                          @if (crew.troopCargo[kind]; as count) {
-                            <li><img class="game-art" [src]="'assets/construction/' + troopArt[kind] + '.jpg'" alt="" />
-                              <span>{{ count }} × {{ troopNames[kind] }}<small>An Bord</small></span>
-                            </li>
+                        @if (!managed) {
+                          @for (kind of troopKinds; track kind) {
+                            @if (crew.troopCargo[kind]; as count) {
+                              <li><img class="game-art" [src]="'assets/construction/' + troopArt[kind] + '.jpg'" alt="" />
+                                <span>{{ count }} × {{ troopNames[kind] }}<small>An Bord</small></span>
+                              </li>
+                            }
                           }
                         }
                       </ul>
@@ -840,11 +972,8 @@
                         <span>
                           @if (!tile().visited && action.kind === 'fly' && action.to === tile().id) { Erkunden · }
                           {{ actionName(action) }}
-                          @if (action.kind === 'load' || action.kind === 'unload') {
-                            <small class="battle-preview">Kostet weder Flottenzüge noch Energie.</small>
-                          }
                           @if (action.kind === 'academyAssault') {
-                            <small class="battle-preview">Flottenakademie · Anflug und Bodenangriff kosten zusammen 1 Flottenzug.</small>
+                            <small class="battle-preview">Flottenakademie · Anflug und Bodenangriff in einer Aktion.</small>
                           }
                           @if (action.kind === 'fly' && action.relayFree) {
                             <small class="battle-preview">Relaisflug · kostet keine Energie.</small>
@@ -860,18 +989,24 @@
                               @let origin = state().tiles[unit.at];
                               <small class="battle-preview">Start · {{ tileName(origin) }} ({{ origin.q }}, {{ origin.r }})</small>
                             }
-                            <small class="battle-preview">{{ vesselName(unit) }} #{{ unit.id }} · {{ currentFleetMoves() }} Flottenzüge im Flottenkonto</small>
-                            @if (transportCapacity(unit) && (unit.embarked?.length || action.kind === 'load')) {
+                            @if (unit.army !== undefined && (action.kind === 'fly' || action.kind === 'invade' || action.kind === 'academyAssault')) {
+                              @let ships = formation(unit);
+                              <small class="battle-preview">Armee {{ unit.army }} · {{ ships.length }} Kampfschiffe · {{ armyCargo(ships) }} Trupps an Bord</small>
+                              <small class="battle-preview">Flottenzüge · {{ maneuverCost(unit,action) }}</small>
+                            } @else {
+                              <small class="battle-preview">{{ vesselName(unit) }} · {{ currentFleetMoves() }} Flottenzüge im Flottenkonto</small>
+                            }
+                            @if (transportCapacity(unit) && unit.army === undefined && unit.embarked?.length) {
                               <small class="battle-preview">{{ unit.embarked?.length ?? 0 }} / {{ transportCapacity(unit) }} Trupps an Bord</small>
                             }
                           }
                           @if (missing) { <small class="move-shortfall">Fehlt · {{ missing }}</small> }
                           @if (battle(action); as strength) {
                             <small class="battle-preview">
-                              Angriff {{ strength.attack }} W6 · Verteidigung {{ strength.defense }} W6
+                              Einheiten · Angriff {{ strength.attack }} · Verteidigung {{ strength.defense }}
                             </small>
                             @if (strength.debrisPenalty) {
-                              <small class="battle-preview">Asteroidentrümmer · −1 pro Angriffswürfel</small>
+                              <small class="battle-preview">Asteroidentrümmer · −1 Stärke je angreifende Einheit</small>
                             }
                           }
                         </span>
@@ -898,6 +1033,14 @@
                           <small class="move-shortfall">{{ option.reason }}</small>
                         </span>
                       </span>
+                      @if (option.cost; as cost) {
+                        <span class="move-cost">
+                          @if (cost.energy) { <orbita-amount kind="energy" [value]="cost.energy" /> }
+                          @if (cost.metal) { <orbita-amount kind="metal" [value]="cost.metal" /> }
+                          @if (cost.money) { <orbita-amount kind="money" [value]="cost.money" /> }
+                          @if (cost.culture) { <orbita-amount kind="culture" [value]="cost.culture" /> }
+                        </span>
+                      }
                     </button>
                   }
                 </div>
@@ -1000,18 +1143,29 @@
 </main>
 }
 
+<ng-template #dialogTurnControls>
+  @if (turnControlsAvailable()) {
+    <div class="dialog-turn-controls" aria-label="Zugsteuerung">
+      <button type="button" class="outlined mini" (click)="openMarket()">Galaktischer Markt</button>
+      <button type="button" class="outlined mini" (click)="finishRound()">Runde fertig</button>
+    </div>
+  }
+</ng-template>
+
 <dialog #modal [class.fullscreen-dialog]="panel() === 'rules' || panel() === 'simulation'"
   aria-labelledby="game-modal-title" (close)="dialogOpen.set(false)">
   <button class="icon-button close" (click)="close()" aria-label="Schließen"><orbita-icon name="close" /></button>
   @switch (panel()) {
     @case ('log') {
       <h2 id="game-modal-title">Logbuch</h2>
+      <ng-container [ngTemplateOutlet]="dialogTurnControls" />
       <ul class="log-list" aria-label="Letzte Spielereignisse" tabindex="0">
         @for (line of state().log; track $index) { <li>{{ line }}</li> }
       </ul>
     }
     @case ('civics') {
       <h2 id="game-modal-title">Volk · {{ civicPlayer().name }}</h2>
+      <ng-container [ngTemplateOutlet]="dialogTurnControls" />
       @if (civicPlayer().race; as race) {
         <section class="race-profile">
           <span class="race-portrait" [style.background-position]="racePortrait(race)" [style.background-image]="racePortraitImage(race)" [class.custom-race-portrait]="racePortraitImage(race)" aria-hidden="true"></span>
@@ -1305,10 +1459,10 @@
               <tr><th scope="row">Ozeanplanet</th><td>Kann besiedelt werden. Ein Außenposten liefert Kultur, die Universität erhält einen Standortbonus.</td><td>2</td><td>3</td></tr>
               <tr><th scope="row">Gesteinsplanet</th><td>Kann besiedelt werden. Ein Außenposten liefert Metall, die Metallraffinerie erhält einen Standortbonus.</td><td>2</td><td>3</td></tr>
               <tr><th scope="row">Gasplanet</th><td>Forschungsschiffe fördern 3 Energie aus dem Orbit, solange es dort weder einen Außenposten noch eine fertige Kolonie gibt. Ein Außenposten liefert Energie, das Kernkraftwerk erhält einen Standortbonus.</td><td>1</td><td>3</td></tr>
-              <tr><th scope="row">Asteroidenfeld</th><td>Der Abbau bringt einmalig 3 Metall. Zurückbleibende Trümmer senken jeden Angriffswürfel um 1, bis mindestens 1.</td><td>2</td><td>3</td></tr>
+              <tr><th scope="row">Asteroidenfeld</th><td>Der Abbau bringt einmalig 3 Metall. Zurückbleibende Trümmer senken die Stärke jeder angreifenden Einheit um 1, bis mindestens 1.</td><td>2</td><td>3</td></tr>
               <tr><th scope="row">Portal</th><td>Beim Anflug erscheint die Auswahl der anderen Portale. Im Duell springt das Schiff automatisch zum einzigen Ausgang. Nur der benutzte Ausgang wird aufgedeckt.</td><td>2</td><td>3</td></tr>
               <tr><th scope="row">Pulsar</th><td>Der erste Besuch bringt 2 Energie.</td><td>6</td><td>7</td></tr>
-              <tr><th scope="row">Nebel</th><td>Der erste Besuch bringt 2 Geld. Im Orbitkampf erhält der höchste Verteidigungswurf +1.</td><td>6</td><td>7</td></tr>
+              <tr><th scope="row">Nebel</th><td>Der erste Besuch bringt 2 Geld. Im Orbitkampf erhält die stärkste verteidigende Einheit +1 Stärke.</td><td>6</td><td>7</td></tr>
               <tr><th scope="row">Entdeckung</th><td>Beim ersten Besuch birgst du 2 Energie, 2 Metall, 2 Kultur, ein Forschungsschiff oder einen Jäger. Danach bleiben Ruinen zurück.</td><td>6</td><td>7</td></tr>
               <tr><th scope="row">Zwergplanet mit Zivilisation</th><td>Fördere im freien Orbit {{ dwarfCultureYield }} Kultur oder gründe mit einem Forschungsschiff eine dauerhafte Siedlung.</td><td>5</td><td>6</td></tr>
             </tbody>
@@ -1366,10 +1520,10 @@
             <ol>
               <li>Ziehe am Desktop das <b>Schiffssymbol</b> auf ein Zielfeld. Auf dem Handy wischst du vom Symbol zum Ziel. Beim Ziehen leuchten gültige Zielfelder auf. Ein Flug verbraucht eine Energie und einen Flottenzug.</li>
               <li>Wer einen Sektor zuerst besucht, deckt ihn auf und kann eine Karte wählen, sofern Karten verfügbar sind. Ein Klick oder Tipp aufs Feld öffnet die Feldansicht auf der gesamten Kartenfläche. Dort kannst du auch ohne Geste fliegen. Über das Schließen-Symbol kehrst du zur Sternenkarte zurück.</li>
-              <li>Sobald du wieder am Zug bist, öffne das Planetenfeld und wähle <b>Landen und besiedeln</b>. Die Landung kostet normalerweise <b>zwei Energie und einen Flottenzug</b> und verbraucht das Forschungsschiff. Am Gasplaneten heißt die Aktion <b>Gasstation errichten</b> und verbraucht das Schiff ebenfalls.</li>
+              <li>Öffne im eigenen Zug das Planetenfeld und wähle <b>Landen und Außenposten gründen</b>. Am Gasplaneten heißt dieselbe Aktion <b>Gasstation errichten</b>. Sie kostet normalerweise zwei Energie, je ein Metall, Geld und Kultur sowie einen Flottenzug. Das Forschungsschiff wird verbraucht.</li>
               <li>Die Spielerfarbe am Feldrand zeigt, wer den Planeten kontrolliert. Ausgegraute Buttons nennen die fehlende Voraussetzung.</li>
             </ol>
-            <p>Fliegst du ein Portal an, kostet die gesamte Reise einschließlich Sprung 1 Energie und 1 Flottenzug. Zu dritt wählst du einen der beiden anderen Ausgänge, zu zweit erfolgt der Sprung automatisch. <b>Asteroiden abbauen</b> verbraucht einen Flottenzug und bringt einmalig drei Metall. Die Trümmer senken jeden Angriffswürfel um eins, bis mindestens 1.</p>
+            <p>Fliegst du ein Portal an, kostet die gesamte Reise einschließlich Sprung 1 Energie und 1 Flottenzug. Zu dritt wählst du einen der beiden anderen Ausgänge, zu zweit erfolgt der Sprung automatisch. <b>Asteroiden abbauen</b> verbraucht einen Flottenzug und bringt einmalig drei Metall. Die Trümmer senken die Stärke jeder angreifenden Einheit um eins, bis mindestens 1.</p>
             <p>Unter der Karte findest du drei Zoomstufen. In der vergrößerten Karte kannst du den Ausschnitt verschieben, indem du scrollst oder neben einem Schiffssymbol wischst.</p>
           </div>
           <div class="rulebook-figures">
@@ -1378,8 +1532,8 @@
               <figcaption>Ziehe oder wische vom Schiffssymbol zum markierten Zielfeld.</figcaption>
             </figure>
             <figure>
-              <img src="assets/manual/landung.png" alt="Feldansicht einer erkundeten bewohnbaren Welt mit Forschungsschiff im Orbit und der Aktion Landen und besiedeln." loading="lazy" decoding="async">
-              <figcaption>Mit der Landung übernimmst du den freien Planeten. Neue Forschungsschiffe baust du in einer Werft.</figcaption>
+              <img src="assets/manual/landung.png" alt="Feldansicht einer erkundeten Welt mit Forschungsschiff im Orbit und der Aktion Landen und Außenposten gründen." loading="lazy" decoding="async">
+              <figcaption>Mit der Landung übernimmst du den Planeten und gründest sofort einen Außenposten.</figcaption>
             </figure>
             <figure>
               <img src="assets/manual/ereignis.png" alt="Zwei angebotene Technologiekarten mit Schaltflächen für Installation und Aufnahme auf die Hand sowie einem Tauschsymbol." loading="lazy" decoding="async">
@@ -1438,7 +1592,7 @@
           <div>
             <h3>Einen Planeten zur Kolonie ausbauen</h3>
             <ol>
-              <li>Baue nach der Landung unter <b>Orbit &amp; Aktionen</b> einen <b>Außenposten</b>. Auf der Planetenoberfläche ist dafür ein Platz reserviert.</li>
+              <li>Bei der Landung entsteht der <b>Außenposten</b> sofort auf dem reservierten Platz. Fehlt auf einer eigenen Welt der Außenposten, kannst du ihn unter <b>Orbit &amp; Aktionen</b> wiedererrichten.</li>
               <li>Starte <b>Terraforming</b> in der Feldansicht. Jeder Planet hat zufällig eine bis drei Stufen, unabhängig vom Planetentyp. Die Stufen kosten 2, 3 und 4 Energie sowie 1, 2 und 3 Metall. Die letzte kostet zusätzlich <b>{{ finalTerraformCulture }} Kultur</b>.</li>
               <li>Ein Außenposten liefert 1 Einheit der Planetenressource pro Runde. Jede abgeschlossene Terraforming-Stufe erhöht den Ertrag um 1. Eine fertige Kolonie liefert damit je nach Stufenzahl 2 bis 4 Einheiten. Eine am Rundenende fertiggestellte Stufe erhöht die Auszahlung ab dem folgenden Rundenende.</li>
             </ol>
@@ -1475,7 +1629,9 @@
         <section id="regeln-schiffe" class="rulebook-reference">
           <h3>Schiffe und Trupps</h3>
           <p>Deine Heimat startet mit einer <b>Orbitalwerft</b>. Über einem eigenen Außenposten kannst du unter <b>Orbit &amp; Aktionen</b> eine weitere Orbitalwerft bauen oder die Karte <b>Orbitalwerft</b> für einen kostenlosen Bau am selben Standort einsetzen. Unter <b>Einheiten</b> kannst du Schiffe bauen, Trupps rekrutieren, einladen oder absetzen. Neue und geborgene Schiffe sind ab der nächsten Runde einsatzbereit. Söldner sind sofort einsatzbereit.</p>
-          <p>Pro Spieler kannst du bis zu {{ rocketLimit }} Forschungsschiffe, {{ warshipLimits.fighter }} Jäger, {{ warshipLimits.cruiser }} Kreuzer und {{ warshipLimits.destroyer }} Zerstörer besitzen. Das Truppenlimit beträgt {{ troopLimits.infantry }} Infanterie, {{ troopLimits.swarm }} Drohnenschwärme und {{ troopLimits.tank }} Panzer, zusammengezählt über alle Garnisonen und Schiffe. Die Tabelle zeigt Grundpreise vor Volksboni.</p>
+          <p>Pro Spieler kannst du bis zu {{ warshipLimits.fighter }} Jäger, {{ warshipLimits.cruiser }} Kreuzer und {{ warshipLimits.destroyer }} Zerstörer besitzen. Für Forschungsschiffe gibt es kein Einheitenlimit. Das Truppenlimit beträgt {{ troopLimits.infantry }} Infanterie, {{ troopLimits.swarm }} Drohnenschwärme und {{ troopLimits.tank }} Panzer, zusammengezählt über alle Garnisonen und Schiffe. Die Tabelle zeigt Grundpreise vor Volksboni.</p>
+          <p>Unter <b>Einheiten → Truppentransfer</b> wählst du ein Schiff aus und verteilst Trupps zwischen Garnison und Transportplätzen. Du kannst mehrere Schiffe vorbereiten und alle Änderungen mit einer Aktion bestätigen. Der Transfer kostet weder Energie noch Flottenzüge.</p>
+          <p>Unter <b>Einheiten → Schiffe zusammenführen</b> organisierst du mindestens zwei einsatzbereite eigene Kampfschiffe im selben Sektor als Armee. Ziehe oder wische das Armee-Symbol zum Zielfeld. Der gemeinsame Flug kostet normalerweise eine Energie und je zwei Schiffe einen Flottenzug, aufgerundet. Eingeschiffte Trupps reisen mit. Unter <b>Einheiten</b> kannst du den Verband im eigenen Zug auflösen.</p>
           <ng-container [ngTemplateOutlet]="constructionCostsTable" [ngTemplateOutletContext]="{ rows: unitGuide }" />
           <a class="rulebook-back" href="#regeln-inhalt">↑ Inhaltsverzeichnis</a>
         </section>
@@ -1523,17 +1679,19 @@
         <section id="regeln-kampf" class="rulebook-reference">
           <h3>Kampf und Blockaden</h3>
           <ul>
-            <li><b>Orbit sichern.</b> Startbereite Kampfschiffe im selben Sektor greifen gemeinsam an, soweit das Flottenkonto einen Zug pro teilnehmendem Schiff deckt. Jäger kontern Zerstörer, Zerstörer kontern Kreuzer und Kreuzer kontern Jäger. Sind alle Verteidiger besiegt, rücken die Überlebenden vor. Sie drängen feindliche Forschungsschiffe auf benachbarte Felder. Ohne Kampfverteidiger erfolgt die Vertreibung direkt. Feindliche Kampfschiffe über einer Kolonie blockieren deren Ertrag und Terraforming.</li>
+            <li><b>Orbit sichern.</b> Eine Armee greift mit dem gesamten Verband an und zahlt einen Flottenzug je zwei Schiffe, aufgerundet. Einzelschiffe können sich gegenseitig unterstützen und zahlen je Schiff einen Flottenzug. Jäger kontern Zerstörer, Zerstörer kontern Kreuzer und Kreuzer kontern Jäger. Sind alle Verteidiger besiegt, rücken die Überlebenden vor und drängen feindliche Forschungsschiffe auf benachbarte Felder. Feindliche Kampfschiffe über einer Kolonie blockieren deren Ertrag und Terraforming.</li>
             <li><b>Bombardieren.</b> In einem gesicherten feindlichen Orbit legt der erste Treffer die Produktion lahm. Der zweite beschädigt ein Gebäude oder setzt Terraforming zurück. Ein Zerstörer kann bei fehlenden Zielen die Oberfläche verwüsten. Im Duell bleiben diese Planeten besiedelbar. Zu dritt kann ein Zerstörer bei lahmgelegter Produktion einen bereits beschädigten Planeten mit einem weiteren Angriff vernichten. In den Trümmern lässt sich eine Raumstation bauen. Jeder Angriff kostet eine Energie und einen Flottenzug. Heimatplaneten sind geschützt.</li>
-            <li><b>Bodentruppen einsetzen.</b> Unter „Einheiten“ kannst du Bodentrupps einladen und absetzen. Ein Jäger fasst einen Trupp, ein Kreuzer zwei und ein Zerstörer drei. Einladen und Absetzen sind reguläre Aktionen ohne Flottenzug- oder Energiekosten. Beim kombinierten Einladen und Abflug zahlst du nur den Flug. Ein Bodenangriff braucht freien Orbit und kostet 2 Energie. Beladene Schiffe im selben Sektor greifen gemeinsam an, soweit das Flottenkonto einen Zug pro teilnehmendem Schiff deckt. Infanterie kontert Drohnenschwärme, Drohnenschwärme kontern Panzer und Panzer kontern Infanterie. Ein Bunker fängt den ersten Treffer ab. Eroberte Welten behalten ihr Terraforming und verlieren ihre installierten Technologien.</li>
-            <li><b>Würfeln und kontern.</b> Jede Einheit wirft einen W6. Boni durch Karten, Technologien und andere Effekte können den Wert auf bis zu {{ combatDieCap }} erhöhen. Wende allgemeine Boni an, sortiere absteigend und bilde feste Paare. Der konternde Typ erhält im Paar +1 bis zur Obergrenze. Der niedrigere Wurf verliert eine Einheit. Gleichstände und ungepaarte Würfel verursachen keine Verluste.</li>
-            <li><b>Raumstation errichten.</b> Fliege mit einem Schiff in einen freien Raumsektor ohne Portal und baue die Station über die Feldaktionen. Eine feindliche Station sperrt das Feld für Forschungsschiffe. Sie steuert einen Verteidigungswürfel bei und wird beim ersten Treffer anstelle eines eigenen Schiffs zerstört. Eigene Kreuzer erhalten dort bei der Verteidigung +1 auf ihren Würfel. Stufe 2 gibt zusätzlich +1 auf den höchsten Verteidigungswurf bis maximal {{ combatDieCap }}.</li>
+            <li><b>Bodentruppen einsetzen.</b> Ein Jäger fasst einen Trupp, ein Kreuzer zwei und ein Zerstörer drei. Ein Bodenangriff braucht freien Orbit und kostet 2 Energie. Einzelschiffe zahlen je teilnehmendem Transporter einen Flottenzug. Eine Armee zahlt einen Flottenzug je zwei teilnehmende Transporter, aufgerundet. Infanterie kontert Drohnenschwärme, Drohnenschwärme kontern Panzer und Panzer kontern Infanterie. Ein Bunker fängt den ersten Treffer ab. Eroberte Welten behalten ihr Terraforming und verlieren ihre installierten Technologien.</li>
+            <li><b>Kampfstärken und Ziele.</b> Jäger, Kreuzer und Zerstörer haben Stärke {{ combatValues.fighter }}, {{ combatValues.cruiser }} und {{ combatValues.destroyer }}. Infanterie, Drohnenschwarm und Panzer haben Stärke {{ combatValues.infantry }}, {{ combatValues.swarm }} und {{ combatValues.tank }}. Der Angreifer ordnet so viele Duelle zu, wie sich bilden lassen. Jede Einheit tritt höchstens einmal an. Ein Konter gibt im Duell +{{ counterStrength }} Stärke. Die schwächere Einheit fällt aus. Gleichstände und Einheiten ohne Gegner verursachen keine Verluste.</li>
+            <li><b>Verdeckte Befehle.</b> Beide Seiten legen einen Befehl fest. Vorstoß schlägt Präzision, Präzision schlägt Deckung und Deckung schlägt Vorstoß. Der Gewinner erhält in jedem Duell +{{ combatOrderStrength }} Stärke. Bei gleichem Befehl erhält die Verteidigung +{{ defenderPositionStrength }} Stärke je Duell. Verteidigen mehrere Völker gemeinsam, wählt der erste menschliche Verteidiger in der Liste den Befehl für alle. Sind alle Verteidiger Bots, entscheidet das zuerst gelistete Volk.</li>
+            <li><b>Taktikkarten.</b> Setze bei der Zielwahl den Störsender für einen Orbitkampf oder den Landungsbefehl für einen Bodenkampf ein. Der Störsender senkt die Stärke des stärksten Verteidigers um 2, mindestens auf 1. Der Landungsbefehl gibt der stärksten angreifenden Bodeneinheit +1 Stärke. Karten kommen vor dem Konter zur Anwendung.</li>
+            <li><b>Raumstation errichten.</b> Fliege mit einem Schiff in einen freien Raumsektor ohne Portal und baue die Station über die Feldaktionen. Eine feindliche Station sperrt das Feld für Forschungsschiffe. Sie verteidigt mit Stärke {{ combatValues.station }} und wird beim ersten Treffer anstelle eines eigenen Schiffs zerstört. Eigene Kreuzer erhalten dort bei der Verteidigung +1 Stärke. Stufe 2 gibt der stärksten verteidigenden Einheit zusätzlich +1 Stärke.</li>
           </ul>
-          <p>Asteroidentrümmer senken nur die Würfel der angreifenden Seite um je 1, bis mindestens 1. Das gilt im Orbit und am Boden.</p>
-          <p><b>Beispiel.</b> Ein Jäger würfelt 5 gegen einen Zerstörer mit 5. Durch den Konter zählt der Wurf des Jägers als 6 und der Zerstörer fällt aus.</p>
+          <p>Asteroidentrümmer senken die Stärke jeder angreifenden Einheit um 1, bis mindestens 1. Das gilt im Orbit und am Boden.</p>
+          <p><b>Beispiel.</b> Ein Jäger mit Stärke 2 erhält gegen einen Zerstörer +3 durch seinen Klassenkonter. Vor dem Befehlsbonus steht es 5 zu 4. Gewinnt der Zerstörer den Befehlsvergleich, dreht er das Duell auf 8 zu 5.</p>
           <figure class="rulebook-combat-example">
-            <img src="assets/manual/kampf.png" alt="Orbitalkampf mit zwei Würfeln je Seite. Ein Jäger erhält im zweiten Paar einen Konterbonus." loading="lazy" decoding="async">
-            <figcaption>Nach der Animation siehst du die Einheiten und den Konterbonus je Würfelpaar. „Letzter Kampf“ öffnet das Ergebnis erneut.</figcaption>
+            <img src="assets/manual/kampf.png" alt="Orbitalkampf mit bebilderten Schiffen und ihren Kampfstärken." loading="lazy" decoding="async">
+            <figcaption>Im Ergebnis siehst du die Stärke und den Konterbonus je Duell. „Letzter Kampf“ öffnet das Ergebnis erneut.</figcaption>
           </figure>
           <a class="rulebook-back" href="#regeln-inhalt">↑ Inhaltsverzeichnis</a>
         </section>
@@ -1545,10 +1703,10 @@
             <p>Zwei Kreuzer und zwei Jäger warten zu Spielbeginn neutral im Zentrum. Der Besitzer übernimmt sie automatisch bei mindestens {{ stationTribute }} Geldproduktion. Am Rundenende kostet die Flotte {{ stationTribute }} Geld aus dem Ertrag. Bei zu niedriger Produktion oder Verlust des Zentrums werden die Schiffe neutral und parken an ihren Standorten. Ein qualifizierter neuer Besitzer übernimmt die verbliebenen Schiffe dort. Die Flotte belegt keine eigenen Bauplätze im Flottenlimit.</p>
             <ul>
               <li><b>Blauer Pulsar.</b> Bringt beim ersten Besuch zwei Energie.</li>
-              <li><b>Violett-türkiser Nebel.</b> Bringt beim ersten Besuch zwei Geld und gibt +1 auf den höchsten Verteidigungswurf im Orbit.</li>
-              <li><b>Entdeckungen.</b> Beim ersten Besuch findest du 2 Energie, 2 Metall, 2 Kultur, ein Forschungsschiff oder einen Jäger. Geborgene Schiffe liegen im Fundsektor und sind ab der nächsten Runde einsatzbereit. Ist das Limit des jeweiligen Schiffstyps erreicht, erhältst du stattdessen 2 Metall. Für die Gründung einer Kolonie brauchst du ein Forschungsschiff.</li>
+              <li><b>Violett-türkiser Nebel.</b> Bringt beim ersten Besuch zwei Geld und gibt der stärksten verteidigenden Einheit im Orbit +1 Stärke.</li>
+              <li><b>Entdeckungen.</b> Beim ersten Besuch findest du 2 Energie, 2 Metall, 2 Kultur, ein Forschungsschiff oder einen Jäger. Geborgene Schiffe liegen im Fundsektor und sind ab der nächsten Runde einsatzbereit. Hast du bereits das Jägerlimit erreicht, bringt ein Jägerfund stattdessen 2 Metall. Für die Gründung einer Kolonie brauchst du ein Forschungsschiff.</li>
               <li><b>Gasplanet ohne Außenposten oder fertige Kolonie.</b> Mit einem Forschungsschiff förderst du dort einmal pro Runde 3 Energie. Beim Anflug wird der Ertrag automatisch gutgeschrieben, sofern du dort in dieser Runde noch nicht gefördert hast.</li>
-              <li><b>Zwergplanet mit Zivilisation.</b> Solange er unbesiedelt ist, förderst du mit einem Forschungsschiff einmal pro Runde {{ dwarfCultureYield }} Kultur. Beim Anflug passiert das automatisch. Für eine Siedlung gelten die normalen Landekosten und das Forschungsschiff wird verbraucht. Danach gehen {{ dwarfCultureYield }} Kultur am Rundenende an den Besitzer, sofern der Orbit frei und die Produktion intakt ist. Zwergplaneten bleiben außerhalb der Terraforming- und Siegzählung.</li>
+              <li><b>Zwergplanet mit Zivilisation.</b> Solange er unbesiedelt ist, förderst du mit einem Forschungsschiff einmal pro Runde {{ dwarfCultureYield }} Kultur. Beim Anflug passiert das automatisch. Die Besiedlung kostet normalerweise zwei Energie und einen Flottenzug und verbraucht das Forschungsschiff. Danach gehen {{ dwarfCultureYield }} Kultur am Rundenende an den Besitzer, sofern der Orbit frei und die Produktion intakt ist. Zwergplaneten bleiben außerhalb der Terraforming- und Siegzählung.</li>
               <li><b>Portale.</b> Erst der Flug ins Portal zeigt seine Ausgänge. Der Eingang ist ausgeschlossen. Nur der gewählte Ausgang wird dauerhaft aufgedeckt. Forschungsschiffe können keine feindlich blockierten Ausgänge benutzen. Sind alle Ausgänge blockiert, bleibt das Schiff am Eingang.</li>
             </ul>
           </div>
@@ -1569,8 +1727,8 @@
             <img src="assets/manual/volksmenue.png" alt="Gesetze und Forschung mit Kulturvorrat, Flottenakademie und Flottenzug-Button." loading="lazy" decoding="async">
             <figcaption>Das Kultursymbol steht am Ende jeder Spielerkarte neben dem Spielkartensymbol.</figcaption>
           </figure>
-          <p>Beim ersten Besuch eines Sektors, deinem ersten Außenposten und deiner ersten Eroberung stehen bis zu zwei Karten zur Wahl. Du kannst eine auf die Hand nehmen, sofort eintauschen oder bei erfüllten Voraussetzungen direkt einsetzen oder installieren. Der Einsatz gehört noch zum laufenden Zug. Der Würfel oben rechts tauscht die Karte zufällig gegen 2 Energie, Metall, Kultur oder Geld beziehungsweise einen Flottenzug. Alle fünf Ergebnisse sind gleich wahrscheinlich.</p>
-          <p>Beim Ziehen kannst du eine Handkarte ersetzen. Wenn du am Zugende mehr als {{ handLimit }} Karten hältst, werden alle Handkarten angezeigt. Setze spielbare Karten regulär ein oder tausche beliebige Karten über das Würfelsymbol oben rechts ein, bis das Limit wieder eingehalten ist.</p>
+          <p>Beim ersten Besuch eines Sektors, deinem ersten Außenposten und deiner ersten Eroberung stehen bis zu zwei Karten zur Wahl. Du kannst eine auf die Hand nehmen, sofort eintauschen oder bei erfüllten Voraussetzungen direkt einsetzen oder installieren. Der Einsatz gehört noch zum laufenden Zug. Jede Karte erhält beim Ziehen zufällig einen Tauscheffekt. Oben rechts siehst du sofort, ob sie beim Eintausch 2 Energie, Metall, Kultur oder Geld oder einen Flottenzug bringt. Der Effekt bleibt auf der Hand derselbe.</p>
+          <p>Du kannst während eines Kartenangebots zum Markt wechseln und danach zur Auswahl zurückkehren. <b>Runde fertig</b> legt das offene Angebot ab und bringt dich zur Sternenkarte. Beim Ziehen kannst du eine Handkarte ersetzen. Wenn du am Zugende mehr als {{ handLimit }} Karten hältst, setze Karten ein oder tausche sie über das Symbol oben rechts, bis du wieder beim Limit bist.</p>
           <p><b>Spielkarten</b> zeigt deine Hand auf der Spielfeldfläche. Der Info-Button auf einer Karte öffnet ihre vollständige Beschreibung. Wähle <b>Installieren</b> oder <b>Einsetzen</b>, um das Ziel einer Karte festzulegen. Eine Karte aus der Hand einzusetzen kostet einen Zug. Söldner zählen zum Einheitenlimit und bleiben drei eigene Züge nach dem Ausspielen. Sie können erobern und verschwinden auch aus der Garnison, wenn ihr Vertrag endet.</p>
           <a class="rulebook-back" href="#regeln-inhalt">↑ Inhaltsverzeichnis</a>
         </section>
@@ -1624,7 +1782,8 @@
 <dialog #cardDetailsModal class="card-details-dialog" aria-labelledby="card-details-title">
   <button type="button" class="icon-button close" (click)="cardDetailsModal.close()" aria-label="Schließen"><orbita-icon name="close" /></button>
   <h2 id="card-details-title">{{ cardDetailsName() }}</h2>
-  <orbita-playing-card [id]="cardDetails()" />
+  <ng-container [ngTemplateOutlet]="dialogTurnControls" />
+  <orbita-playing-card [id]="cardDetails()" [exchange]="cardDetailsExchange()" />
 </dialog>
 
 <dialog #raceDetailsModal aria-labelledby="race-details-title">
@@ -1632,6 +1791,7 @@
   @let race = raceDetails();
   @let profile = races[race];
   <h2 id="race-details-title">{{ profile.name }}</h2>
+  <ng-container [ngTemplateOutlet]="dialogTurnControls" />
   <section class="race-profile setup-race-profile">
     <span class="race-portrait" [style.background-position]="racePortrait(race)" [style.background-image]="racePortraitImage(race)" [class.custom-race-portrait]="racePortraitImage(race)" aria-hidden="true"></span>
     <div>

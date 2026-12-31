@@ -1,72 +1,120 @@
-@let result = report();
-<div class="battle-heading">
-  <h2 id="action-title">{{ result.kind === 'orbit' ? 'Orbitalkampf' : 'Bodenkampf' }}</h2>
-  <p>{{ location() }}</p>
-</div>
-<div class="battle-sides">
-  <div><b>{{ attacker() }}</b><span>Angriff · {{ result.attackDice.length }} W6</span></div>
-  <div><b>{{ defender() }}</b><span>Verteidigung · {{ result.defenseDice.length }} W6</span></div>
-</div>
-<div class="dice-pairs" [class.rolling]="rolling()" [attr.aria-busy]="rolling()">
-  @for (pair of pairs(); track $index; let i = $index) {
-    <div class="dice-pair">
-      <ng-container [ngTemplateOutlet]="die" [ngTemplateOutletContext]="{value:pair.attack,row:i,side:0}" />
-      <span class="pair-outcome" [class.hit]="!rolling() && pair.attack && pair.defense && pair.attack !== pair.defense">
-        @if (rolling()) { Würfelt … }
-        @else if (!pair.attack || !pair.defense) { Ohne Gegenwürfel }
-        @else if (pair.attack === pair.defense) { Gleichstand }
-        @else if (pair.attack > pair.defense) { Treffer gegen Verteidigung }
-        @else { Treffer gegen Angriff }
-        @if (!rolling() && (pair.attacker || pair.defender)) {
-          <small class="pair-units">
-            @if (pair.attacker) { <span [class.counter]="pair.attacker.counter">{{ unitLabel(pair.attacker) }}</span> }
-            @if (pair.attacker && pair.defender) { <span aria-hidden="true"> · </span> }
-            @if (pair.defender) { <span [class.counter]="pair.defender.counter">{{ unitLabel(pair.defender) }}</span> }
-          </small>
+@let plan = setup();
+<div class="battle-scene" [class.ground]="(plan?.kind ?? report()?.kind) === 'ground'" [class.reveal]="animate()">
+  <header class="battle-heading">
+    <h2 id="action-title">{{ (plan?.kind ?? report()?.kind) === 'orbit' ? 'Orbitalkampf' : 'Bodenkampf' }}</h2>
+    <p>{{ location() }}</p>
+  </header>
+  <div class="battle-sides">
+    <div><small>Angriff</small><b>{{ attacker() }}</b></div>
+    <div><small>Verteidigung</small><b>{{ defender() }}</b></div>
+  </div>
+  @if (plan) {
+    @if (defendingPlayer(); as commander) {
+      <p class="battle-instruction"><b>{{ commander }}</b> wählt den Verteidigungsbefehl. Die Zielwahl und der Befehl des Angriffs werden erst danach aufgedeckt.</p>
+    } @else {
+      <p class="battle-instruction">Bilde so viele Duelle wie möglich. Jede Einheit tritt höchstens einmal an. Klassenkonter geben +{{ counterStrength }} Stärke.</p>
+    }
+    <div class="battle-lineup">
+      <ol aria-label="Angreifende Einheiten">
+        @for (unit of plan.attackUnits; track $index; let i = $index) {
+          <li>
+            <ng-container [ngTemplateOutlet]="piece" [ngTemplateOutletContext]="{unit:unit, number:i + 1}" />
+            @if (!defendingPlayer()) {
+              <label>
+                <span>Ziel</span>
+                <select [value]="targetOf(i)" [attr.aria-label]="'Ziel für ' + unitNames[unit.kind] + ' ' + (i + 1)" (change)="assignTarget(i,$event)">
+                  <option value="-1" [selected]="targetOf(i) === -1">Kein Ziel</option>
+                  @for (target of plan.defenseUnits; track $index; let j = $index) {
+                    <option [value]="j" [selected]="targetOf(i) === j">{{ j + 1 }} · {{ unitNames[target.kind] }}</option>
+                  }
+                </select>
+              </label>
+            }
+          </li>
         }
-      </span>
-      <ng-container [ngTemplateOutlet]="die" [ngTemplateOutletContext]="{value:pair.defense,row:i,side:1}" />
+      </ol>
+      <ol aria-label="Verteidigende Einheiten">
+        @for (unit of plan.defenseUnits; track $index) {
+          <li><ng-container [ngTemplateOutlet]="piece" [ngTemplateOutletContext]="{unit:unit,number:$index + 1}" /></li>
+        }
+      </ol>
     </div>
+    <fieldset class="combat-orders">
+      <legend>{{ defendingPlayer() ? 'Verteidigungsbefehl' : 'Angriffsbefehl' }} · +{{ combatOrderStrength }} bei Vorteil · bei gleichem Befehl Verteidigung +{{ defenderPositionStrength }} je Duell</legend>
+      @for (order of combatOrderKinds; track order) {
+        <label>
+          <input type="radio" name="combat-order" [checked]="selectedOrder() === order" (change)="selectedOrder.set(order)">
+          <span><b>{{ combatOrders[order].name }}</b><small>Schlägt {{ combatOrders[combatOrders[order].beats].name }}</small></span>
+        </label>
+      }
+    </fieldset>
+    @if (!defendingPlayer() && plan.tactic; as tactic) {
+      <label class="combat-tactic">
+        <input type="checkbox" [checked]="useTactic()" (change)="useTactic.set($any($event.target).checked)">
+        <span><b>{{ cards[tactic].name }} einsetzen</b><small>{{ cards[tactic].text }}</small></span>
+      </label>
+    } @else if (!defendingPlayer() && plan.activeTactic; as tactic) {
+      <p class="combat-tactic">{{ cards[tactic].name }} ist bereit.</p>
+    }
+    <div class="battle-controls">
+      @if (defendingPlayer()) {
+        <button type="button" class="primary" [disabled]="!selectedOrder()" (click)="engage()">Verteidigung bestätigen</button>
+      } @else {
+        <button type="button" class="outlined" (click)="done.emit()">Abbrechen</button>
+        <button type="button" class="primary" [disabled]="!selectedOrder() || matches().length !== requiredMatches()" (click)="engage()">
+          Angriff festlegen · {{ matches().length }}/{{ requiredMatches() }}
+        </button>
+      }
+    </div>
+  } @else if (report(); as result) {
+    @if (result.orders; as orders) {
+      <div class="orders-result">
+        <b>{{ combatOrders[orders.attack].name }}</b>
+        <span>{{ orderResult(orders.attack,orders.defense) }}</span>
+        <b>{{ combatOrders[orders.defense].name }}</b>
+      </div>
+    }
+    <div class="engagements">
+      @for (pair of rows(); track $index) {
+        <div class="engagement">
+          <ng-container [ngTemplateOutlet]="piece" [ngTemplateOutletContext]="{unit:pair.attack}" />
+          <span class="engagement-result">
+            @if (!pair.attack || !pair.defense) { Ohne Gegner }
+            @else if (pair.attack.value === pair.defense.value) { Gleichstand }
+            @else if (pair.attack.lost) { Treffer gegen Angriff }
+            @else if (pair.defense.lost) { Treffer gegen Verteidigung }
+            @else { Treffer abgefangen }
+          </span>
+          <ng-container [ngTemplateOutlet]="piece" [ngTemplateOutletContext]="{unit:pair.defense}" />
+        </div>
+      }
+    </div>
+    <div class="battle-outcome" aria-live="polite">
+      <b>Verluste</b>
+      <span>{{ attacker() }} −{{ result.attackerLosses }} · {{ defender() }} −{{ result.defenderLosses }}</span>
+      @if (result.attackBonus || result.defenseBonus) {
+        <small>Bonus für die stärkste Einheit · Angriff +{{ result.attackBonus }} · Verteidigung +{{ result.defenseBonus }}</small>
+      }
+      @if (result.jammed) { <small>Störsender · −2 Stärke für die stärkste verteidigende Einheit</small> }
+      @if (result.landingOrder) { <small>Landungsbefehl · +1 Stärke für die stärkste angreifende Einheit</small> }
+      @if (result.debrisPenalty) { <small>Asteroidentrümmer · −1 Stärke für jede angreifende Einheit (mind. 1)</small> }
+      @if (result.preventedDefenderLosses) { <small>Treffer am Boden abgewehrt · {{ result.preventedDefenderLosses }}</small> }
+    </div>
+    <div class="battle-controls"><button type="button" class="primary" (click)="done.emit()">Weiter</button></div>
   }
 </div>
-<ng-template #die let-value="value" let-row="row" let-side="side">
-  @if (value) {
-    @let face = visibleFace(value,row,side);
-    <span class="combat-die" [class.defender-die]="side === 1" role="img"
-      [attr.aria-label]="rolling() ? 'Würfelt' : (side === 0 ? 'Angriff ' : 'Verteidigung ') + face">
-      @if (face > 6) {
-        <b class="boosted-face">{{ face }}</b>
-      } @else {
-        @for (pip of pips[face]; track pip) {
-          <i [style.grid-row]="math.ceil(pip / 3)" [style.grid-column]="1 + (pip - 1) % 3"></i>
-        }
-      }
-    </span>
+
+<ng-template #piece let-unit="unit" let-number="number">
+  @if (unit) {
+    <div class="battle-piece" [class.destroyed]="unit.lost">
+      <img [src]="'assets/construction/' + artwork(unit.kind) + '.jpg'" alt="">
+      <span>
+        <b>{{ number ? number + ' · ' : '' }}{{ unitName(unit.kind) }}</b>
+        <small class="unit-strength">Stärke {{ unit.value }} @if (unit.counter) { <em>· Konter +{{ counterStrength }}</em> }</small>
+        @if (unit.lost) { <small class="unit-loss">Ausgeschaltet</small> }
+      </span>
+    </div>
   } @else {
-    <span class="no-die" aria-hidden="true">–</span>
+    <span class="empty-position" aria-hidden="true">–</span>
   }
 </ng-template>
-<div class="battle-outcome" aria-live="polite">
-  @if (!rolling()) {
-    <b>Verluste</b>
-    <span>{{ attacker() }} −{{ result.attackerLosses }} · {{ defender() }} −{{ result.defenderLosses }}</span>
-    @if (result.attackBonus || result.defenseBonus) {
-      <small>Bonus auf den höchsten Wurf · Angriff +{{ result.attackBonus }} · Verteidigung +{{ result.defenseBonus }}</small>
-    }
-    @if (result.shipBonuses && !result.attackUnits) {
-      <small>Die Würfelwerte enthalten Boni für Schiffsklassen oder Kreuzer an der Sternenbasis.</small>
-    }
-    @if (result.jammed) { <small>Störsender · Höchster Verteidigungswurf neu gewürfelt</small> }
-    @if (result.debrisPenalty) {
-      <small>Asteroidentrümmer · −1 auf jeden Angriffswürfel (mind. 1)</small>
-    }
-    @if (result.preventedAttackerLosses || result.preventedDefenderLosses) {
-      <small>Treffer abgewehrt · Angriff {{ result.preventedAttackerLosses }} · Verteidigung {{ result.preventedDefenderLosses }}</small>
-    }
-  }
-</div>
-@if (rolling()) {
-  <button type="button" class="outlined battle-continue" (click)="reveal()">Animation überspringen</button>
-} @else {
-  <button type="button" class="primary battle-continue" (click)="done.emit()">Weiter</button>
-}

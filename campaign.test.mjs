@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  available, battleStrength, beginAction, buyFleetMove, chooseCard, choosePortalExit, compareCombatDice, coronationWorlds, describeAction, distance,
-  exchangeCard, finishPlayerRound, fleetMovement, flightBlocker, handLimit, handLimitCardActions, imperialControl, isBlockaded, isColony, marketMoneyChange, marketQuote, neighbors, newCampaign, neutralFleet, orbitalHarvestYield, price,
-  portalExits, restoreCampaign, rewardCardActions, roundIncomeDetails, roundIncomeForecast, productionYield, surfaceSlots, terraformBlocker, terraformRequirement, troopAdvantage, troopCount, useHandLimitCard, useRewardCard, victoryWorlds
+  available, battleStrength, beginAction, buyFleetMove, chooseCard, choosePortalExit, coronationWorlds, describeAction, distance,
+  disbandArmy, exchangeCard, finishPlayerRound, fleetMovement, flightBlocker, formArmy, handLimit, handLimitCardActions, imperialControl, isBlockaded, isColony, marketMoneyChange, marketQuote, neighbors, newCampaign, neutralFleet, orbitalHarvestYield, prepareBattle, price,
+  portalExits, restoreCampaign, rewardCardActions, roundIncomeDetails, roundIncomeForecast, productionYield, surfaceSlots, terraformBlocker, terraformRequirement, transferTroops, troopAdvantage, troopCount, useHandLimitCard, useRewardCard, victoryWorlds
 } from './src/campaign.ts';
 import { botTurn, racePairings, roundRobinGames, simulateOne, simulateRoundRobinGame, simulationStats } from './src/campaign-bots.ts';
 import { races } from './src/races.ts';
@@ -283,6 +283,61 @@ test('Eine angebotene Karte kann bei voller Hand direkt eingetauscht werden', ()
   assert.equal(state.current,1);
 });
 
+test('Handel lässt ein Kartenangebot offen und Passen überspringt es für den richtigen Spieler', () => {
+  const state = game();
+  const offer = {cards:['shield','depot'],exchanges:['culture','metal'],action:{kind:'research'},reward:'research'};
+  state.offer = offer;
+  assert.equal(finishPlayerRound(state),false);
+  assert.ok(beginAction(state,{kind:'buy',resource:'energy',quantity:1}));
+  assert.equal(state.offer,offer);
+  assert.equal(state.current,0);
+  assert.equal(state.turnsPlayed,0);
+  assert.equal(state.players[0].balance.energy,5);
+  assert.equal(beginAction(state,{kind:'research'}),false);
+  assert.ok(finishPlayerRound(state,{skipOffer:true}));
+  assert.equal(state.offer,undefined);
+  assert.deepEqual(state.discard,['shield','depot']);
+  assert.equal(state.current,1);
+  assert.equal(state.turnsPlayed,1);
+  assert.equal(state.players[0].passed,true);
+  assert.equal(state.players[1].passed,undefined);
+});
+
+test('Forschung weist Tauscheffekte beim Ziehen zu und löst den sichtbaren Effekt ohne Neuwurf ein', () => {
+  const state = game();
+  state.deck = ['yard','reserve','bastion'];
+  state.rng = 1500;
+  assert.ok(beginAction(state,{kind:'research'}));
+  assert.equal(state.offer.exchanges.length,3);
+  assert.equal(state.offer.exchanges[0],'fleetMove');
+  const afterDraw = state.rng;
+  assert.ok(useRewardCard(state,0,{kind:'exchange'}));
+  assert.equal(state.rng,afterDraw);
+  assert.equal(fleetMovement(state,0).free,5);
+});
+
+test('Gleiche Kartentypen behalten beim Aufnehmen, Laden und Ausspielen ihre eigenen Tauscheffekte', () => {
+  const state = game();
+  const player = state.players[0];
+  player.hand = ['bastion'];
+  player.handExchanges = ['energy'];
+  state.offer = {cards:['bastion'],exchanges:['money'],action:{kind:'research'},reward:'research'};
+  assert.ok(chooseCard(state,0));
+  assert.deepEqual(player.handExchanges,['energy','money']);
+  const saved = restoreCampaign(structuredClone(state));
+  assert.deepEqual(saved.players[0].handExchanges,['energy','money']);
+  saved.players[0].hand.push(...Array(handLimit - 1).fill('pact'));
+  saved.players[0].handExchanges.push(...Array(handLimit - 1).fill('culture'));
+  saved.current = 0;
+  saved.discarding = true;
+  assert.ok(useHandLimitCard(saved,1,{kind:'tech',tile:player.home,card:'bastion'}));
+  assert.equal(saved.players[0].handExchanges[0],'energy');
+  saved.current = 0;
+  const energy = saved.players[0].balance.energy;
+  assert.ok(exchangeCard(saved,0));
+  assert.equal(saved.players[0].balance.energy,energy + 2);
+});
+
 test('Söldner verschwinden nach drei eigenen Zügen auch aus einer eroberten Garnison', () => {
   const state = game();
   const [player] = state.players;
@@ -373,14 +428,14 @@ test('Störsender wird für genau einen echten Orbitkampf verbraucht', () => {
   const ship = addCarrier(state,0,neighbors(state,tile)[0].id,[],'cruiser');
   addCarrier(state,1,tile.id,[],'cruiser');
   const action = {kind:'fly',unit:ship.id,to:tile.id,carry:false};
-  state.rng = 30973;
   const baseline = structuredClone(state);
   delete baseline.players[0].jammerReady;
   assert.ok(beginAction(baseline,action));
   assert.ok(beginAction(state,action));
   assert.equal(state.players[0].jammerReady,undefined);
   assert.equal(state.lastBattle.jammed,true);
-  assert.notDeepEqual(state.lastBattle.defenseDice,baseline.lastBattle.defenseDice);
+  assert.equal(state.lastBattle.defenseUnits[0].value,1);
+  assert.equal(baseline.lastBattle.defenseUnits[0].value,3);
 });
 
 test('Industrieauftrag und Versorgungsdepot erscheinen als getrennte Ertragsquellen', () => {
@@ -408,12 +463,11 @@ test('Schutzkuppel stoppt ein Bombardement und Feldlazarett verhindert einen Bod
   assert.ok(beginAction(state,{kind:'tech',tile:tile.id,card:'shield'}));
   takeFlight(state);
   assert.ok(beginAction(state,{kind:'tech',tile:tile.id,card:'hospital'}));
-  const ship = addCarrier(state,0,tile.id,['infantry'],'destroyer');
+  const ship = addCarrier(state,0,tile.id,['tank'],'destroyer');
   assert.ok(beginAction(state,{kind:'bombard',unit:ship.id,target:'suppress'}));
   assert.ok(!tile.suppressed);
   assert.ok(!tile.tech.includes('shield'));
   takeFlight(state);
-  state.rng = 8;
   assert.ok(beginAction(state,{kind:'invade',unit:ship.id}));
   assert.equal(troopCount(tile),1);
   assert.equal(state.lastBattle.preventedDefenderLosses,1);
@@ -549,10 +603,10 @@ test('Ein direkt gewählter Landungsbefehl startet einen verfügbaren Bodenangri
   state.offer = {cards:['evacuate'],action:{kind:'research'},reward:'discovery'};
   const action = {kind:'invade',unit:carrier.id,order:true};
   assert.deepEqual(rewardCardActions(state,0),[action]);
-  state.rng = 0;
   assert.ok(useRewardCard(state,0,action));
   assert.equal(state.lastBattle.kind,'ground');
-  assert.equal(state.lastBattle.attackBonus,1);
+  assert.equal(state.lastBattle.landingOrder,true);
+  assert.equal(state.lastBattle.attackUnits[0].value,3);
   assert.equal(tile.owner,0);
   assert.equal(state.turnsPlayed,1);
 });
@@ -655,6 +709,23 @@ test('Entdeckungssektoren enthalten unterschiedliche Funde, die jeweils nur einm
     assert.equal(state.units.length,unitCount);
     assert.equal(state.offer,undefined);
   }
+});
+
+test('Forschungsschiffe lassen sich auch mit vier vorhandenen Schiffen bauen und bergen', () => {
+  const state = game();
+  const player = state.players[0];
+  const [scout] = state.units.filter(unit => unit.owner === 0);
+  for (let index = 0; index < 2; index++) state.units.push({...scout,id:state.nextId++});
+  const owned = () => state.units.filter(unit => unit.owner === 0 && unit.kind === 'rocket').length;
+  assert.equal(owned(),4);
+  assert.ok(beginAction(state,{kind:'rocket',tile:player.home}));
+  assert.equal(owned(),5);
+  takeFlight(state);
+  const site = state.tiles.find(tile => tile.discoveryFind === 'rocket');
+  scout.at = neighbors(state,site).find(tile => tile.kind !== 'home').id;
+  assert.ok(beginAction(state,{kind:'fly',unit:scout.id,to:site.id,carry:false}));
+  assert.equal(owned(),6);
+  assert.equal(site.discoveryFind,'rocket');
 });
 
 test('Ein gefundener Jäger wird am eigenen Limit durch Metall ersetzt', () => {
@@ -841,6 +912,7 @@ test('Karapax besiedeln mit einer Energie und Lithoren terraformen Erz ohne Meta
   state.players[0].balance.energy = 1;
   assert.ok(beginAction(state,{kind:'land',unit:state.units[0].id}));
   assert.equal(state.players[0].balance.energy,0);
+  assert.ok(chooseCard(state,null));
   const ore = state.tiles.find(tile => tile.kind === 'ore');
   Object.assign(ore,{owner:1,outpost:true,terraforming:terraformRequirement(ore) - 1});
   Object.assign(state.players[1].balance,{energy:2 + ore.terraforming,metal:0,culture:0});
@@ -849,17 +921,37 @@ test('Karapax besiedeln mit einer Energie und Lithoren terraformen Erz ohne Meta
   assert.ok(isColony(ore));
 });
 
-test('Besiedlung verbraucht die Rakete und Ersatz startet in der Folgerunde', () => {
+test('Besiedlung gründet den Außenposten, verbraucht das Forschungsschiff und lässt Ersatz bauen', () => {
   for (const kind of ['habitat','gas']) {
     const state = game();
     const world = state.tiles.find(tile => tile.kind === kind);
     const [rocket,spare] = state.units.filter(unit => unit.owner === 0);
     rocket.at = world.id;
-    assert.ok(beginAction(state,{kind:'land',unit:rocket.id}));
+    const action = {kind:'land',unit:rocket.id};
+    const player = state.players[0];
+    const initial = {...player.balance};
+    const fleet = fleetMovement(state,0).free;
+    const cost = price(state,action);
+    for (const resource of Object.keys(cost).filter(resource => cost[resource])) {
+      player.balance[resource] = cost[resource] - 1;
+      assert.equal(beginAction(state,action),false);
+      assert.equal(world.owner,null);
+      assert.equal(fleetMovement(state,0).free,fleet);
+      assert.ok(state.units.includes(rocket));
+      player.balance[resource] = initial[resource];
+    }
+    assert.ok(beginAction(state,action));
+    for (const resource of Object.keys(cost)) assert.equal(player.balance[resource],initial[resource] - cost[resource]);
+    assert.equal(fleetMovement(state,0).free,fleet - 1);
     assert.equal(state.units.includes(rocket),false);
     assert.equal(world.owner,0);
+    assert.equal(world.outpost,true);
+    assert.equal(terraformBlocker(state,world),undefined);
     assert.equal(troopCount(world),0);
     assert.ok(state.units.includes(spare));
+    assert.equal(state.offer.reward,'outpost');
+    assert.equal(state.offer.tile,world.id);
+    assert.ok(chooseCard(state,null));
     assert.ok(finishPlayerRound(state));
     const home = state.players[0].home;
     Object.assign(state.players[0].balance,{metal:2,money:3});
@@ -995,9 +1087,116 @@ test('Orbitale Unterstützung verbraucht höchstens das vorhandene Flottenguthab
   const attack = {kind:'fly',unit:leader.id,to:target.id,carry:false};
   assert.equal(battleStrength(state,attack).attack,1);
   assert.ok(beginAction(state,attack));
-  assert.equal(state.lastBattle.attackDice.length,1);
+  assert.equal(state.lastBattle.attackUnits.length,1);
   assert.equal(support.at,home.id);
   assert.equal(fleetMovement(state,0).free,0);
+});
+
+test('Zwei Schiffe mit drei Trupps nutzen ein Portal für einen Flottenzug', () => {
+  const state = game();
+  const [entrance,exit] = state.tiles.filter(tile => tile.wormholeTo !== undefined);
+  const origin = neighbors(state,entrance).find(tile => tile.kind !== 'home' && tile.wormholeTo === undefined);
+  for (const tile of [entrance,exit]) Object.assign(tile,{revealed:true,visited:true});
+  const fighter = addCarrier(state,0,origin.id,['infantry'],'fighter');
+  const cruiser = addCarrier(state,0,origin.id,['tank','swarm'],'cruiser');
+  const third = addCarrier(state,0,origin.id);
+  const enemy = addCarrier(state,1,origin.id);
+  assert.equal(formArmy(state,[fighter.id,enemy.id]),false);
+  assert.equal(formArmy(state,[fighter.id,fighter.id]),false);
+  assert.ok(formArmy(state,[fighter.id,cruiser.id]));
+  const army = fighter.army;
+  assert.equal(cruiser.army,army);
+  assert.equal(state.turnsPlayed,0);
+  state.players[0].fleetMoves = {total:4,free:0};
+  const action = {kind:'fly',unit:fighter.id,to:entrance.id,carry:false};
+  assert.equal(beginAction(state,action),false);
+  assert.equal(state.players[0].balance.energy,4);
+  state.players[0].fleetMoves.free = 1;
+  assert.ok(beginAction(state,action));
+  assert.equal(cruiser.at,exit.id);
+  assert.equal(fighter.at,exit.id);
+  assert.deepEqual(cruiser.embarked,['tank','swarm']);
+  assert.deepEqual(fighter.embarked,['infantry']);
+  assert.equal(third.at,origin.id);
+  assert.equal(fleetMovement(state,0).free,0);
+  assert.equal(state.players[0].balance.energy,3);
+  const restored = restoreCampaign(structuredClone(state));
+  assert.equal(restored.units.filter(ship => ship.army === army).length,2);
+  assert.equal(disbandArmy(restored,army),false);
+  restored.current = 0;
+  assert.ok(disbandArmy(restored,army));
+  assert.equal(restored.units.some(ship => ship.army === army),false);
+});
+
+test('Ein Verband greift im Orbit gemeinsam an, danach landen nur seine Bodentrupps', () => {
+  const state = game();
+  const [world] = worlds(state,1,1);
+  const origin = neighbors(state,world).find(tile => tile.kind !== 'home');
+  const carrier = addCarrier(state,0,origin.id,['tank'],'cruiser');
+  const fighter = addCarrier(state,0,origin.id,['infantry'],'fighter');
+  const support = addCarrier(state,0,origin.id,['infantry'],'destroyer');
+  const independent = addCarrier(state,0,world.id,['swarm']);
+  addCarrier(state,1,world.id,[],'fighter');
+  assert.ok(formArmy(state,[carrier.id,fighter.id]));
+  state.players[1].passed = true;
+  state.players[0].fleetMoves = {total:4,free:2};
+  const flight = {kind:'fly',unit:carrier.id,to:world.id,carry:false};
+  assert.equal(battleStrength(state,flight).attack,2);
+  assert.ok(beginAction(state,flight));
+  assert.equal(carrier.at,world.id);
+  assert.equal(fighter.at,world.id);
+  assert.equal(support.at,origin.id);
+  assert.equal(fleetMovement(state,0).free,1);
+  const invasion = {kind:'invade',unit:carrier.id};
+  assert.ok(beginAction(state,invasion));
+  assert.equal(world.owner,0);
+  assert.equal(troopCount(world,'tank'),1);
+  assert.equal(troopCount(world,'infantry'),1);
+  assert.deepEqual(independent.embarked,['swarm']);
+  assert.equal(carrier.embarked,undefined);
+  assert.equal(fighter.embarked,undefined);
+  assert.equal(fleetMovement(state,0).free,0);
+});
+
+test('Eine Armee mit drei Schiffen kostet beim ersten und bei weiteren Flügen je zwei Flottenzüge', () => {
+  const state = game();
+  const home = state.tiles[state.players[0].home];
+  const tile = neighbors(state,home).find(tile => tile.kind === 'habitat');
+  Object.assign(tile,{revealed:true,visited:true});
+  const ships = ['fighter','cruiser','destroyer'].map(kind => addCarrier(state,0,home.id,[],kind));
+  assert.ok(formArmy(state,ships.map(ship => ship.id)));
+  state.players[1].passed = true;
+  state.players[0].fleetMoves = {total:4,free:4};
+  const flight = to => ({kind:'fly',unit:ships[0].id,to,carry:false});
+  assert.ok(beginAction(state,flight(tile.id)));
+  assert.equal(fleetMovement(state,0).free,2);
+  assert.ok(beginAction(state,flight(home.id)));
+  assert.equal(fleetMovement(state,0).free,0);
+});
+
+test('Ein Truppentransfer verteilt bestehende Fracht und Garnison atomar als eine Aktion', () => {
+  const state = game();
+  const home = state.tiles[state.players[0].home];
+  Object.assign(home,{troops:3,mercenaryInfantry:[3],specialists:{swarm:1}});
+  const fighter = addCarrier(state,0,home.id,[],'fighter');
+  const cruiser = addCarrier(state,0,home.id,['tank'],'cruiser');
+  const planned = [{ship:fighter.id,troops:['tank']},{ship:cruiser.id,troops:['infantry','swarm']}];
+  const before = structuredClone(state);
+  assert.equal(transferTroops(state,home.id,[{ship:fighter.id,troops:['infantry','infantry']}]),false);
+  assert.equal(transferTroops(state,home.id,[...planned,planned[0]]),false);
+  assert.equal(transferTroops(state,home.id,[{ship:cruiser.id,troops:['tank','tank']}]),false);
+  assert.deepEqual(state,before);
+  assert.ok(transferTroops(state,home.id,planned));
+  assert.equal(state.turnsPlayed,1);
+  assert.equal(state.current,1);
+  assert.equal(state.players[0].balance.energy,before.players[0].balance.energy);
+  assert.deepEqual(fleetMovement(state,0),fleetMovement(before,0));
+  assert.deepEqual(fighter.embarked,['tank']);
+  assert.deepEqual(cruiser.embarked,['infantry','swarm']);
+  assert.equal(troopCount(home,'infantry'),2);
+  assert.deepEqual(home.mercenaryInfantry,[2]); // Der Zug löst den üblichen Söldner-Timer aus.
+  assert.equal(troopCount(home,'tank'),0);
+  assert.equal(troopCount(home,'swarm'),0);
 });
 
 test('Einheitenlimits gelten je Typ und rechnen eingeschiffte Trupps mit', () => {
@@ -1258,10 +1457,12 @@ test('Orbitalkämpfe am Eingang und am automatischen Ausgang bleiben beide im Be
   const [entrance,exit] = state.tiles.filter(tile => tile.wormholeTo !== undefined);
   const origin = neighbors(state,entrance).find(tile => tile.kind !== 'home' && tile.wormholeTo === undefined);
   const attacker = addCarrier(state,0,origin.id,[],'cruiser');
-  addCarrier(state,1,entrance.id,[],'cruiser');
-  addCarrier(state,1,exit.id,[],'cruiser');
-  state.rng = 9; // 2 gegen 1, dann 6 gegen 1
+  addCarrier(state,1,entrance.id,[],'fighter');
+  addCarrier(state,1,exit.id,[],'fighter');
   assert.ok(beginAction(state,{kind:'fly',unit:attacker.id,to:entrance.id,carry:false}));
+  assert.equal(attacker.at,entrance.id);
+  assert.ok(state.portalTransit);
+  assert.ok(choosePortalExit(state,exit.id,{matches:[{attacker:0,defender:0}]}));
   assert.equal(attacker.at,exit.id);
   assert.equal(fleetMovement(state,0).free,4);
   assert.equal(state.players[0].balance.energy,3);
@@ -1384,9 +1585,9 @@ test('Terraforming kostet Energie und Metall, pausiert unter Blockade und erhöh
   const state = game();
   const tile = state.tiles.find(tile => tile.kind === 'ore');
   tile.terraformLimit = 2;
-  assert.match(terraformBlocker(state,tile),/Lande zuerst/);
+  assert.match(terraformBlocker(state,tile),/Besiedle den Planeten zuerst/);
   tile.owner = 0;
-  assert.match(terraformBlocker(state,tile),/Baue zuerst einen Außenposten/);
+  assert.match(terraformBlocker(state,tile),/Errichte den Außenposten/);
   Object.assign(tile,{owner:0,outpost:true,revealed:true});
   assert.equal(terraformBlocker(state,tile),undefined);
   const player = state.players[0];
@@ -1604,12 +1805,11 @@ test('Der Angriffsbonus des Imperators überwindet eine sonst gleich starke Vert
   state.imperator = {player:0,since:1};
   const [tile] = worlds(state,1,1);
   tile.troops = 1;
-  state.rng = 0; // 2 gegen 2, mit Angriffsbonus 3 gegen 2
   const carrier = addCarrier(state,0,tile.id,['infantry']);
   assert.ok(beginAction(state,{kind:'invade',unit:carrier.id}));
   assert.equal(tile.owner,0);
-  assert.deepEqual(state.lastBattle.attackDice,[3]);
-  assert.deepEqual(state.lastBattle.defenseDice,[2]);
+  assert.deepEqual(state.lastBattle.attackUnits.map(unit => unit.value),[3]);
+  assert.deepEqual(state.lastBattle.defenseUnits.map(unit => unit.value),[2]);
 });
 
 test('Ein Kampfschiff kann eine Blockade über der eigenen Kolonie aus dem gemeinsamen Flottenkonto angreifen', () => {
@@ -1631,21 +1831,27 @@ test('Ein Kampfschiff kann eine Blockade über der eigenen Kolonie aus dem gemei
   assert.equal(state.lastBattle.tile,colony.id);
 });
 
-test('Orbitalkampf mit drei Schiffen je Seite entfernt je eines und stoppt den Vorstoß', () => {
+test('Orbitalkampf wertet gewählte Duelle aus und verändert dabei den Zufallszustand nicht', () => {
   const state = game();
   const home = state.tiles[state.players[0].home];
   const target = neighbors(state,home).find(tile => tile.kind !== 'void');
   Object.assign(target,{owner:1,visited:true,revealed:true});
-  for (const [owner,at] of [[0,home.id],[1,target.id]]) {
-    for (let i = 0; i < 3; i++) state.units.push({id:state.nextId++,owner,at,kind:'ship',moves:1,cargo:false});
-  }
-  const ship = state.units.find(unit => unit.owner === 0 && unit.kind === 'ship');
+  const ship = addCarrier(state,0,home.id,[],'fighter');
+  addCarrier(state,0,home.id,[],'cruiser');
+  addCarrier(state,0,home.id,[],'cruiser');
+  addCarrier(state,1,target.id,[],'destroyer');
+  addCarrier(state,1,target.id,[],'destroyer');
+  addCarrier(state,1,target.id,[],'cruiser');
   const fly = {kind:'fly',unit:ship.id,to:target.id,carry:false};
   assert.deepEqual(battleStrength(state,fly),{attack:3,defense:3,attackBonus:0,defenseBonus:0});
-  state.rng = 6569; // 5, 5, 1 gegen 5, 3, 3
-  assert.ok(beginAction(state,fly));
-  assert.deepEqual(state.lastBattle.attackDice,[5,5,1]);
-  assert.deepEqual(state.lastBattle.defenseDice,[5,3,3]);
+  const before = structuredClone(state);
+  const plan = {matches:[{attacker:0,defender:0},{attacker:1,defender:1},{attacker:2,defender:2}]};
+  assert.equal(beginAction(state,fly,undefined,undefined,{matches:[...plan.matches.slice(0,2),{attacker:2,defender:0}]}),false);
+  assert.deepEqual(state,before);
+  assert.ok(beginAction(state,fly,undefined,undefined,plan));
+  assert.equal(state.rng,before.rng);
+  assert.deepEqual(state.lastBattle.attackUnits.map(unit => unit.value),[5,3,3]);
+  assert.deepEqual(state.lastBattle.defenseUnits.map(unit => unit.value),[4,7,3]);
   assert.equal(state.lastBattle.attackerLosses,1);
   assert.equal(state.lastBattle.defenderLosses,1);
   assert.deepEqual(state.battles.orbit,{attacker:0,defender:0,draw:1});
@@ -1655,7 +1861,7 @@ test('Orbitalkampf mit drei Schiffen je Seite entfernt je eines und stoppt den V
   assert.equal(state.units.filter(unit => unit.owner === 1 && unit.kind === 'ship').length,2);
 });
 
-test('Orbitkonter ändern den Würfel im festen Paar und treffen das zugeordnete Schiff', () => {
+test('Orbitkonter gelten für das gewählte Ziel und können durch neue Paarung kippen', () => {
   const state = game();
   const home = state.tiles[state.players[0].home];
   const target = neighbors(state,home).find(tile => tile.kind !== 'void');
@@ -1664,62 +1870,100 @@ test('Orbitkonter ändern den Würfel im festen Paar und treffen das zugeordnete
   const fighter = addCarrier(state,0,home.id,[],'fighter');
   const rivalCruiser = addCarrier(state,1,target.id,[],'cruiser');
   const destroyer = addCarrier(state,1,target.id,[],'destroyer');
-  state.rng = 1351; // 5, 5 gegen 6, 5
-  assert.ok(beginAction(state,{kind:'fly',unit:cruiser.id,to:target.id,carry:false}));
-  assert.deepEqual(state.lastBattle.attackDice,[5,6]);
-  assert.deepEqual(state.lastBattle.defenseDice,[6,5]);
+  const action = {kind:'fly',unit:cruiser.id,to:target.id,carry:false};
+  const alternate = structuredClone(state);
+  assert.ok(beginAction(alternate,action,undefined,undefined,{matches:[{attacker:0,defender:1},{attacker:1,defender:0}]}));
+  assert.equal(alternate.lastBattle.attackerLosses,2);
+  assert.equal(alternate.lastBattle.defenderLosses,0);
+  assert.ok(beginAction(state,action,undefined,undefined,{matches:[{attacker:0,defender:0},{attacker:1,defender:1}]}));
+  assert.deepEqual(state.lastBattle.attackUnits.map(unit => unit.value),[3,5]);
+  assert.deepEqual(state.lastBattle.defenseUnits.map(unit => unit.value),[3,4]);
   assert.equal(state.lastBattle.attackUnits[1].counter,true);
-  assert.equal(state.units.includes(cruiser),false);
+  assert.equal(state.units.includes(cruiser),true);
   assert.equal(state.units.includes(destroyer),false);
   assert.ok(state.units.includes(fighter));
   assert.ok(state.units.includes(rivalCruiser));
 });
 
-test('Drei Kampfschiffe rücken gemeinsam vor, wenn ihr höchster Wurf den einzigen Verteidiger besiegt', () => {
+test('Der verdeckte Verteidigungsbefehl kann einen Klassenkonter drehen', () => {
+  const state = game();
+  const home = state.tiles[state.players[0].home];
+  const target = neighbors(state,home).find(tile => tile.kind === 'habitat');
+  Object.assign(target,{revealed:true,visited:true});
+  const fighter = addCarrier(state,0,home.id,[],'fighter');
+  addCarrier(state,1,target.id,[],'destroyer');
+  const action = {kind:'fly',unit:fighter.id,to:target.id,carry:false};
+  const plan = {matches:[{attacker:0,defender:0}],attackOrder:'advance'};
+  const original = structuredClone(state);
+  assert.equal(beginAction(state,action,undefined,undefined,{...plan,defenseOrder:'unknown'}),false);
+  assert.deepEqual(state,original);
+  const alternate = structuredClone(state);
+  assert.ok(beginAction(alternate,action,undefined,undefined,{...plan,defenseOrder:'precision'}));
+  assert.equal(alternate.lastBattle.defenderLosses,1);
+  assert.ok(beginAction(state,action,undefined,undefined,{...plan,defenseOrder:'cover'}));
+  assert.equal(state.lastBattle.attackerLosses,1);
+  assert.equal(state.lastBattle.defenderLosses,0);
+  assert.deepEqual(state.lastBattle.orders,{attack:'advance',defense:'cover'});
+  assert.equal(state.rng,original.rng);
+});
+
+test('Gleiche Befehle geben der Verteidigung einen Punkt Stellungsvorteil', () => {
+  const state = game();
+  const home = state.tiles[state.players[0].home];
+  const target = neighbors(state,home).find(tile => tile.kind === 'habitat');
+  Object.assign(target,{revealed:true,visited:true});
+  const cruiser = addCarrier(state,0,home.id,[],'cruiser');
+  addCarrier(state,1,target.id,[],'cruiser');
+  const action = {kind:'fly',unit:cruiser.id,to:target.id,carry:false};
+  const plan = {matches:[{attacker:0,defender:0}],attackOrder:'cover',defenseOrder:'cover'};
+  assert.ok(beginAction(state,action,undefined,undefined,plan));
+  assert.equal(state.lastBattle.attackUnits[0].value,3);
+  assert.equal(state.lastBattle.defenseUnits[0].value,4);
+  assert.equal(state.lastBattle.attackerLosses,1);
+});
+
+test('Drei Kampfschiffe rücken gemeinsam vor, wenn eine Einheit den einzigen Verteidiger besiegt', () => {
   const state = game();
   const home = state.tiles[state.players[0].home];
   const target = neighbors(state,home).find(tile => tile.kind !== 'void');
   Object.assign(target,{owner:1,visited:true,revealed:true});
   const attacker = {id:99,owner:0,at:home.id,kind:'ship',moves:1,cargo:false};
-  const defender = {...attacker,id:100,owner:1,at:target.id};
+  const defender = {...attacker,id:100,owner:1,at:target.id,shipClass:'fighter'};
   state.units.push(attacker,defender,{...attacker,id:101},{...attacker,id:102});
-  state.rng = 812; // 6, 5, 4 gegen 5
   assert.ok(beginAction(state,{kind:'fly',unit:attacker.id,to:target.id,carry:false}));
   assert.equal(state.lastBattle.defenderLosses,1);
   assert.ok(!state.units.includes(defender));
   assert.equal(state.units.filter(unit => unit.owner === 0 && unit.kind === 'ship' && unit.at === target.id).length,3);
 });
 
-test('Bei einer verlustreichen Landung würfelt jeder Trupp und ein Verlust leert nicht das ganze Schiff', () => {
+test('Bei einer verlustreichen Landung verursacht jedes Duell höchstens einen Verlust', () => {
   const state = game();
   const [tile] = worlds(state,1,1);
-  tile.troops = 3;
+  tile.troops = 2;
+  tile.specialists = {tank:1};
   const fighter = addCarrier(state,0,tile.id,['infantry'],'fighter');
-  const cruiser = addCarrier(state,0,tile.id,['infantry','infantry']);
+  const cruiser = addCarrier(state,0,tile.id,['tank','infantry']);
   const attack = {kind:'invade',unit:fighter.id};
   assert.equal(battleStrength(state,attack).attack,3);
-  state.rng = 6569;
-  assert.ok(beginAction(state,attack));
+  assert.ok(beginAction(state,attack,undefined,undefined,{matches:[{attacker:0,defender:0},{attacker:1,defender:1},{attacker:2,defender:2}]}));
   assert.equal(tile.owner,1);
-  assert.equal(tile.troops,2);
-  assert.deepEqual(cruiser.embarked,['infantry']);
+  assert.equal(tile.troops,1);
+  assert.deepEqual(cruiser.embarked,['tank']);
   assert.ok([fighter,cruiser].every(unit => state.units.includes(unit)));
   assert.equal(state.lastBattle.attackerLosses,1);
   assert.equal(state.lastBattle.defenderLosses,1);
   assert.deepEqual(state.battles.ground,{attacker:0,defender:0,draw:1});
 });
 
-test('Bodenkonter gelten pro Trupp und Würfelpaar', () => {
+test('Bodenkonter gelten pro Trupp und Duell', () => {
   const state = game();
   const [tile] = worlds(state,1,1);
   Object.assign(tile,{troops:0,specialists:{tank:2}});
   const carrier = addCarrier(state,0,tile.id,['infantry','swarm'],'cruiser');
-  state.rng = 1351; // 5, 5 gegen 6, 5
   assert.ok(beginAction(state,{kind:'invade',unit:carrier.id}));
-  assert.deepEqual(state.lastBattle.attackDice,[5,6]);
-  assert.deepEqual(state.lastBattle.defenseDice,[7,5]);
+  assert.deepEqual(state.lastBattle.attackUnits.map(unit => unit.value),[2,6]);
+  assert.equal(state.lastBattle.defenseUnits.filter(unit => unit.counter).length,1);
   assert.equal(state.lastBattle.attackUnits[1].counter,true);
-  assert.equal(state.lastBattle.defenseUnits[0].counter,true);
   assert.deepEqual(carrier.embarked,['swarm']);
   assert.equal(troopCount(tile,'tank'),1);
 });
@@ -1734,9 +1978,8 @@ test('Ein Landungsbefehl verändert die Kampfstärke nur mit der passenden Handk
   assert.deepEqual(battleStrength(state,attack),{attack:1,defense:1,attackBonus:0,defenseBonus:0});
   assert.equal(beginAction(state,{...attack,order:true}),false);
   state.players[0].hand.push('evacuate');
-  assert.deepEqual(battleStrength(state,{...attack,order:true}),{attack:1,defense:1,attackBonus:1,defenseBonus:0});
-  state.rng = 0;
-  assert.ok(beginAction(state,{...attack,order:true}));
+  assert.equal(prepareBattle(state,attack).tactic,'evacuate');
+  assert.ok(beginAction(state,attack,undefined,undefined,{matches:[{attacker:0,defender:0}],tactic:'evacuate'}));
   assert.equal(tile.owner,0);
   assert.equal(state.players[0].hand.length,0);
 });
@@ -1770,7 +2013,7 @@ test('Asteroiden liefern genau einmal drei Metall', () => {
   assert.equal(beginAction(state,mine),false);
 });
 
-test('Asteroidentrümmer senken jeden Angriffswürfel bis mindestens eins', () => {
+test('Asteroidentrümmer senken die Stärke jeder angreifenden Einheit', () => {
   const state = game();
   const target = state.tiles.find(tile => tile.kind === 'asteroid');
   Object.assign(target,{kind:'void',name:'Leerer Sektor',visited:true,revealed:true});
@@ -1783,12 +2026,11 @@ test('Asteroidentrümmer senken jeden Angriffswürfel bis mindestens eins', () =
   const ship = state.units.find(unit => unit.owner === 0 && unit.kind === 'ship');
   const flight = {kind:'fly',unit:ship.id,to:target.id,carry:false};
   assert.equal(battleStrength(state,flight).debrisPenalty,1);
-  state.rng = 6569; // 5, 5, 1 gegen 5, 3, 3
   assert.ok(beginAction(state,flight));
-  assert.deepEqual(state.lastBattle.attackDice,[4,4,1]);
-  assert.deepEqual(state.lastBattle.defenseDice,[5,3,3]);
-  assert.equal(state.lastBattle.attackerLosses,2);
-  assert.equal(state.lastBattle.defenderLosses,1);
+  assert.deepEqual(state.lastBattle.attackUnits.map(unit => unit.value),[2,2,2]);
+  assert.deepEqual(state.lastBattle.defenseUnits.map(unit => unit.value),[3,3,3]);
+  assert.equal(state.lastBattle.attackerLosses,3);
+  assert.equal(state.lastBattle.defenderLosses,0);
   assert.equal(state.lastBattle.debrisPenalty,1);
 });
 
@@ -1918,9 +2160,8 @@ test('Orbitalbastionen verteidigen Raumstationen und gehen mit ihnen verloren', 
   const rocket = state.units.find(unit => unit.owner === 1);
   rocket.at = neighbor.id;
   assert.equal(beginAction(state,{kind:'fly',unit:rocket.id,to:tile.id,carry:false}),false);
-  const ship = {...rocket,id:99,kind:'ship'};
+  const ship = {...rocket,id:99,kind:'ship',shipClass:'destroyer'};
   state.units.push(ship);
-  state.rng = 251; // 3 gegen (1 + Orbitalbastion)
   const attack = {kind:'fly',unit:ship.id,to:tile.id,carry:false};
   assert.deepEqual(battleStrength(state,attack),{attack:1,defense:1,attackBonus:0,defenseBonus:1});
   assert.ok(beginAction(state,attack));
@@ -2085,7 +2326,7 @@ test('Die Flottenakademie verbindet Anflug und Bodenangriff einmal pro Runde', (
   const [origin, secondOrigin] = neighbors(state,center);
   const secondTarget = neighbors(state,secondOrigin).find(tile => tile !== center && tile.kind !== 'home');
   Object.assign(secondTarget,{kind:'ore',owner:1,revealed:true,visited:true});
-  const ship = {id:99,owner:0,at:origin.id,kind:'ship',moves:1,embarked:['infantry']};
+  const ship = {id:99,owner:0,at:origin.id,kind:'ship',moves:1,embarked:['tank']};
   const secondShip = {id:100,owner:0,at:secondOrigin.id,kind:'ship',moves:1,embarked:['infantry']};
   state.units.push(ship,secondShip);
   const assault = {kind:'academyAssault',unit:ship.id,to:center.id};
@@ -2100,7 +2341,6 @@ test('Die Flottenakademie verbindet Anflug und Bodenangriff einmal pro Runde', (
   state.units.push({id:101,owner:1,at:center.id,kind:'ship',moves:1});
   assert.equal(beginAction(state,assault),false);
   state.units.pop();
-  state.rng = 251;
   assert.ok(beginAction(state,assault));
   assert.equal(state.lastBattle.kind,'ground');
   assert.equal(state.lastBattle.tile,center.id);
@@ -2370,12 +2610,11 @@ test('Schiffsklassen kontern einander und Kreuzer profitieren von einer ausgebau
   const attacker = {id:70,kind:'ship',shipClass:'fighter',owner:0,at:from.id,moves:1,cargo:false};
   const defender = {...attacker,id:71,shipClass:'destroyer',owner:1,at:target.id};
   state.units.push(attacker,defender);
-  state.rng = 0;
   assert.ok(beginAction(state,attack));
-  assert.deepEqual(state.lastBattle.attackDice,[3]);
-  assert.deepEqual(state.lastBattle.defenseDice,[2]);
+  assert.deepEqual(state.lastBattle.attackUnits.map(unit => unit.value),[5]);
+  assert.deepEqual(state.lastBattle.defenseUnits.map(unit => unit.value),[4]);
   assert.equal(state.lastBattle.defenderLosses,1);
-  assert.equal(state.lastBattle.shipBonuses,true);
+  assert.equal(state.lastBattle.attackUnits[0].counter,true);
 
   const base = game();
   const station = base.tiles[target.id];
@@ -2385,10 +2624,9 @@ test('Schiffsklassen kontern einander und Kreuzer profitieren von einer ausgebau
   assert.ok(beginAction(base,{kind:'upgradeStation',tile:station.id}));
   assert.equal(station.stationLevel,2);
   base.units.push({...attacker,at:from.id,moves:1,shipClass:'cruiser'}, {...defender,shipClass:'cruiser'});
-  base.rng = 0;
   assert.ok(beginAction(base,attack));
-  assert.deepEqual(base.lastBattle.attackDice,[2]);
-  assert.deepEqual(base.lastBattle.defenseDice,[6,3]);
+  assert.deepEqual(base.lastBattle.attackUnits.map(unit => unit.value),[3]);
+  assert.deepEqual(base.lastBattle.defenseUnits.map(unit => unit.value),[5,2]);
 });
 
 test('Die Zentralflotte wartet neutral, verlangt Geldproduktion und parkt bei Produktionsverlust', () => {
@@ -2402,6 +2640,7 @@ test('Die Zentralflotte wartet neutral, verlangt Geldproduktion und parkt bei Pr
   assert.equal(state.nexusOwner,0);
   assert.equal(troopCount(nexus),1);
   assert.ok(fleet.every(unit => unit.owner === neutralFleet));
+  assert.match(state.log[0],/Zentralflotte bleibt neutral.*3 Geld pro Runde/);
   state.current = 0;
   const tiles = worlds(state,0,2);
   state.tiles[state.players[0].home].production = ['bank'];
@@ -2428,6 +2667,24 @@ test('Die Zentralflotte wartet neutral, verlangt Geldproduktion und parkt bei Pr
   assert.equal(fleet[0].at,position);
 });
 
+test('Genau vier Geldproduktion reichen zur sofortigen Übernahme der Zentralflotte', () => {
+  const state = game();
+  const nexus = state.tiles.find(tile => tile.feature === 'nexus');
+  const home = state.tiles[state.players[0].home];
+  for (const tile of [home,...worlds(state,0,2)]) tile.production = ['bank'];
+  state.players[0].balance.money = 0;
+  const ship = addCarrier(state,0,nexus.id,['infantry']);
+  assert.ok(beginAction(state,{kind:'invade',unit:ship.id}));
+  assert.equal(state.nexusOwner,0);
+  assert.equal(state.nexusPaid,true);
+  assert.ok(state.units.filter(unit => unit.leased).every(unit => unit.owner === 0));
+  assert.equal(fleetMovement(state,0).total,9);
+  delete state.nexusPaid;
+  restoreCampaign(state);
+  assert.equal(state.nexusPaid,true);
+  assert.equal(fleetMovement(state,0).total,9);
+});
+
 test('Die Zentralstation bleibt nach einem Bodenangriff bestehen und die Garnison wechselt erst nach dem Sieg', () => {
   const state = game();
   const nexus = state.tiles.find(tile => tile.feature === 'nexus');
@@ -2442,31 +2699,18 @@ test('Die Zentralstation bleibt nach einem Bodenangriff bestehen und die Garniso
   for (const target of ['suppress','surface','destroy']) {
     assert.equal(beginAction(state,{kind:'bombard',unit:attacker.id,target}),false);
   }
-  state.rng = 0;
   assert.ok(beginAction(state,invasion));
   assert.equal(state.nexusOwner,1);
   assert.equal(troopCount(nexus),1);
   takeFlight(state);
   attacker.moves = 1;
-  state.rng = 251;
+  state.players[0].hand.push('evacuate');
+  invasion.order = true;
   assert.ok(beginAction(state,invasion));
   assert.equal(state.lastBattle.defender,1);
   assert.equal(state.nexusOwner,0);
   assert.equal(troopCount(nexus),1);
   assert.equal(nexus.feature,'nexus');
-});
-
-test('Würfel werden absteigend paarweise verglichen, überzählige Ergebnisse bleiben frei', () => {
-  const losses = (attack,defense) => {
-    const result = compareCombatDice(attack,defense);
-    return [result.attackerLosses,result.defenderLosses];
-  };
-  assert.deepEqual(compareCombatDice([4,5,6],[5]),{
-    attackDice:[6,5,4],defenseDice:[5],attackerLosses:0,defenderLosses:1
-  });
-  assert.deepEqual(losses([3,3,3],[3]),[0,0]);
-  assert.deepEqual(losses([4,2,1],[5]),[1,0]);
-  assert.deepEqual(losses([5,5,1],[5,3,3]),[1,1]);
 });
 
 test('Die drei Truppentypen kontern einander', () => {

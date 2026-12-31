@@ -1,6 +1,6 @@
 import { Component, computed, input, output } from '@angular/core';
-import { cards, starts } from './campaign-data';
-import type { Card, StartCard } from './campaign-data';
+import { cardExchangeAmount, cardExchangeLabel, cards, starts } from './campaign-data';
+import type { Card, CardExchange, StartCard } from './campaign-data';
 import { Icon } from './graphics';
 
 type CardId = Card | StartCard;
@@ -38,14 +38,18 @@ const maneuverIcons: Record<Card, string> = {
       <span class="card-masthead">
         <orbita-icon [name]="card.icon" />
         <span>{{ card.type }}</span>
-        @if (card.kind !== 'starting') {
+        @if (exchange(); as reward) {
+          @let icon = reward === 'fleetMove' ? 'rocket' : reward;
+          @let amount = reward === 'fleetMove' ? 1 : resourceExchangeAmount;
           @if (exchangeMode() !== 'symbol') {
             <button type="button" class="exchange-corner" [disabled]="exchangeMode() === 'disabled'"
-              [attr.aria-label]="card.name + ' zufällig tauschen'"
-              title="Zufallstausch · 2 Ressourcen einer Sorte oder 1 Flottenzug" (click)="$event.stopPropagation(); redeem.emit()">
-              <orbita-icon name="dice" />
+              [attr.aria-label]="card.name + ' tauschen · ' + exchangeLabel(reward)"
+              [title]="'Tauschen · ' + exchangeLabel(reward)" (click)="$event.stopPropagation(); redeem.emit()">
+              <orbita-icon [name]="icon" /><span>+{{ amount }}</span>
             </button>
-          } @else { <orbita-icon name="dice" /> }
+          } @else {
+            <span class="exchange-corner" [title]="exchangeLabel(reward)"><orbita-icon [name]="icon" />+{{ amount }}</span>
+          }
         }
         @else { <span aria-hidden="true">✦</span> }
       </span>
@@ -76,9 +80,12 @@ export class PlayingCard {
   readonly id = input.required<CardId>();
   readonly compact = input(false);
   readonly summary = input(false);
+  readonly exchange = input<CardExchange>();
   readonly exchangeMode = input<'symbol' | 'enabled' | 'disabled'>('symbol');
   readonly redeem = output<void>();
   readonly details = output<void>();
+  protected readonly exchangeLabel = cardExchangeLabel;
+  protected readonly resourceExchangeAmount = cardExchangeAmount;
 
   protected readonly face = computed(() => {
     const id = this.id();
